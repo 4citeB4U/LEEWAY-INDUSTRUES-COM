@@ -49,11 +49,12 @@ export interface FormulaRuntimeEvidence {
   adapterHash: '2485f4d55aae6c5b073114bc4c4b1907c0abae14166281beee7d93f76ebf41fc';
   inputHash: '46a6362703cf934a887ece0ad57449ae8c78feb337c43b454bbffc8a97bd4568';
   resultHash: '42449ba71d42d601ecb663942806bffbaf76cab8f7f0d740b5ea6b5d707b0f80';
+  receiptSha256: 'B58E2F01668F00CA085B5C6E0F143153AE879E81A667CB67FC6C926BFB5FD50A';
   receiptId: 'leeway-formula-run-20261207191624-06bdb1d7';
-  receiptPath: 'C:\\Users\\Leona\\.codex\\leeway\\Leeway-formula-live\\runtime\\canonical\\receipts\\leeway-formula\\leeway-formula-run-20261207191624-06bdb1d7.json';
   decimalState: number[];
   base64State: string[];
   browserConnected: false;
+  canonicalGoldenMatch: false;
   observedAt: string;
 }
 
@@ -61,8 +62,11 @@ export interface DockerStorageEvidence {
   daemonProbe: 'unavailable-daemon-stopped';
   dataVhdxLogicalBytes: number;
   dataVhdxLogicalGiB: number;
+  dataVhdxAllocatedBytes: number;
+  dataVhdxAllocatedGiB: number;
   mainVhdxLogicalBytes: number;
   mainVhdxLogicalGiB: number;
+  physicalReclaimableBytes: null;
   deletionStatus: 'not-performed';
   observedAt: string;
 }
@@ -141,19 +145,23 @@ export function createStorageResourceSnapshot(
       adapterHash: '2485f4d55aae6c5b073114bc4c4b1907c0abae14166281beee7d93f76ebf41fc',
       inputHash: '46a6362703cf934a887ece0ad57449ae8c78feb337c43b454bbffc8a97bd4568',
       resultHash: '42449ba71d42d601ecb663942806bffbaf76cab8f7f0d740b5ea6b5d707b0f80',
+      receiptSha256: 'B58E2F01668F00CA085B5C6E0F143153AE879E81A667CB67FC6C926BFB5FD50A',
       receiptId: 'leeway-formula-run-20261207191624-06bdb1d7',
-      receiptPath: 'C:\\Users\\Leona\\.codex\\leeway\\Leeway-formula-live\\runtime\\canonical\\receipts\\leeway-formula\\leeway-formula-run-20261207191624-06bdb1d7.json',
       decimalState: [69, 0, 63, 59, 68, 67],
       base64State: ['BF', 'A', '/', '7', 'BE', 'BD'],
       browserConnected: false,
+      canonicalGoldenMatch: false,
       observedAt: '2026-12-07T19:16:24.316Z',
     },
     dockerStorage: {
       daemonProbe: 'unavailable-daemon-stopped',
       dataVhdxLogicalBytes: 352380256256,
       dataVhdxLogicalGiB: 328.18,
+      dataVhdxAllocatedBytes: 352380256256,
+      dataVhdxAllocatedGiB: 328.18,
       mainVhdxLogicalBytes: 109051904,
       mainVhdxLogicalGiB: 0.1,
+      physicalReclaimableBytes: null,
       deletionStatus: 'not-performed',
       observedAt: '2026-12-07T19:16:24.316Z',
     },
