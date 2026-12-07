@@ -71,6 +71,26 @@ export interface DockerStorageEvidence {
   observedAt: string;
 }
 
+export interface ModelInventoryEvidence {
+  status: 'metadata-qualified-local-files';
+  label: string;
+  architecture: 'llama' | 'qwen3';
+  bytes: number;
+  sha256: string;
+  tensors: number;
+  neuralExecution: false;
+  readOnlyQualification: true;
+}
+
+export interface ContinuumSourceClosureEvidence {
+  status: 'historical-implementations-found-current-paths-missing';
+  currentRuntimeRevision: '884f2647cf4dc331f0d5751b6d19bfdac7930622';
+  missingPaths: string[];
+  historicalCommits: Record<string, string>;
+  exactCompatibility: 'NOT_VERIFIED_DIVERGED_HISTORY';
+  ldwmdInferenceProviderStatus: 'present-in-runtime-clone';
+}
+
 export interface StorageResourceSnapshot {
   physical: PhysicalStorageMeasurement;
   browser: BrowserStorageMeasurement | null;
@@ -81,6 +101,8 @@ export interface StorageResourceSnapshot {
   formulaExecution: 'EXECUTED';
   formulaEvidence: FormulaRuntimeEvidence;
   dockerStorage: DockerStorageEvidence;
+  modelInventory: ModelInventoryEvidence[];
+  continuumSourceClosure: ContinuumSourceClosureEvidence;
   deviceBridge: 'REGISTRATION_AUTHORITY_UNBOUND';
   measuredAt: string;
 }
@@ -164,6 +186,56 @@ export function createStorageResourceSnapshot(
       physicalReclaimableBytes: null,
       deletionStatus: 'not-performed',
       observedAt: '2026-12-07T19:16:24.316Z',
+    },
+    modelInventory: [
+      {
+        status: 'metadata-qualified-local-files',
+        label: 'SmolLM2-360M-Instruct-Q8_0',
+        architecture: 'llama',
+        bytes: 386405280,
+        sha256: 'c004ac34cce45e03e4452bca472535bc371fcb0d07ae560bba2c57ce4a284b7b',
+        tensors: 290,
+        neuralExecution: false,
+        readOnlyQualification: true,
+      },
+      {
+        status: 'metadata-qualified-local-files',
+        label: 'Qwen3-0.6B.Q4_K_M',
+        architecture: 'qwen3',
+        bytes: 484220000,
+        sha256: '7af3fdf842f87b24672f8a7f1dd50404043f0bfb71093ff91c31d2b49df4631d',
+        tensors: 311,
+        neuralExecution: false,
+        readOnlyQualification: true,
+      },
+      {
+        status: 'metadata-qualified-local-files',
+        label: 'Qwen3-4B-Q4_K_M',
+        architecture: 'qwen3',
+        bytes: 2497280256,
+        sha256: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5',
+        tensors: 398,
+        neuralExecution: false,
+        readOnlyQualification: true,
+      },
+    ],
+    continuumSourceClosure: {
+      status: 'historical-implementations-found-current-paths-missing',
+      currentRuntimeRevision: '884f2647cf4dc331f0d5751b6d19bfdac7930622',
+      missingPaths: [
+        'automation-runtime/src/continuum/continuum-federation.mjs',
+        'automation-runtime/src/continuum/continuum-registry.mjs',
+        'automation-runtime/src/continuum/continuum-provider-registry.mjs',
+        'automation-runtime/src/continuum/providers/jsonl-durable-provider.mjs',
+      ],
+      historicalCommits: {
+        'automation-runtime/src/continuum/continuum-federation.mjs': '65fc0316583c08539735d34b95958218da0e5ef1',
+        'automation-runtime/src/continuum/continuum-registry.mjs': '758a61b4e9c1fdc2d8574b7888f60ffe7277a32f',
+        'automation-runtime/src/continuum/continuum-provider-registry.mjs': 'a10f41933720ecca8275beeef72d659997ecc22f',
+        'automation-runtime/src/continuum/providers/jsonl-durable-provider.mjs': '725c17e364235849dd9fcfa73cacb43573c35971',
+      },
+      exactCompatibility: 'NOT_VERIFIED_DIVERGED_HISTORY',
+      ldwmdInferenceProviderStatus: 'present-in-runtime-clone',
     },
     deviceBridge: 'REGISTRATION_AUTHORITY_UNBOUND',
     measuredAt,

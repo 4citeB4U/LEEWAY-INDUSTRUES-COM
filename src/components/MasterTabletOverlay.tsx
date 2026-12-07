@@ -848,7 +848,9 @@ export const MasterTabletOverlay: React.FC<MasterTabletOverlayProps> = ({
                 <div className="rounded-xl border border-white/10 bg-[#0a1622] p-3">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">GitHub Resources</div>
                   <div className="mt-1 text-xs font-semibold text-sky-300">82 repositories observed</div>
-                  <p className="mt-1 text-[11px] text-slate-400">Repository size is not disk capacity.</p>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    3 GGUF files metadata-qualified · repository size is not disk capacity.
+                  </p>
                 </div>
                 <div className="rounded-xl border border-white/10 bg-[#0a1622] p-3">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Formula / Bridge</div>

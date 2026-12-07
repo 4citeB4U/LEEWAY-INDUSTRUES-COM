@@ -60,6 +60,11 @@ test('storage resource accounting keeps physical, browser and remote domains sep
   assert.equal(snapshot.formulaEvidence.engineSha256, '6502791bba909d7481db3a204f3cbf67b1dc06a4b76a73c797d709408341d63e');
   assert.equal(snapshot.dockerStorage.dataVhdxLogicalGiB, 328.18);
   assert.equal(snapshot.dockerStorage.deletionStatus, 'not-performed');
+  assert.equal(snapshot.modelInventory.length, 3);
+  assert.equal(snapshot.modelInventory[0].architecture, 'llama');
+  assert.equal(snapshot.modelInventory.every((model) => model.neuralExecution === false), true);
+  assert.equal(snapshot.continuumSourceClosure.missingPaths.length, 4);
+  assert.equal(snapshot.continuumSourceClosure.exactCompatibility, 'NOT_VERIFIED_DIVERGED_HISTORY');
   assert.equal(snapshot.deviceBridge, 'REGISTRATION_AUTHORITY_UNBOUND');
 });
 
