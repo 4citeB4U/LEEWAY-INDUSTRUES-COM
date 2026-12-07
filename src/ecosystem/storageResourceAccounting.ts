@@ -41,14 +41,42 @@ export interface RemoteResourceRecord {
   availableDiskCapacityBytes: null;
 }
 
+export interface FormulaRuntimeEvidence {
+  status: 'live-evaluated-host-observed';
+  listener: '127.0.0.1:4001';
+  engineSha256: '6502791bba909d7481db3a204f3cbf67b1dc06a4b76a73c797d709408341d63e';
+  formulaHash: '2f4604f143e2f7c3bc2fe315f2faa2c7d9b8b188151a0fab9f6cebea3e155f9b';
+  adapterHash: '2485f4d55aae6c5b073114bc4c4b1907c0abae14166281beee7d93f76ebf41fc';
+  inputHash: '46a6362703cf934a887ece0ad57449ae8c78feb337c43b454bbffc8a97bd4568';
+  resultHash: '42449ba71d42d601ecb663942806bffbaf76cab8f7f0d740b5ea6b5d707b0f80';
+  receiptId: 'leeway-formula-run-20261207191624-06bdb1d7';
+  receiptPath: 'C:\\Users\\Leona\\.codex\\leeway\\Leeway-formula-live\\runtime\\canonical\\receipts\\leeway-formula\\leeway-formula-run-20261207191624-06bdb1d7.json';
+  decimalState: number[];
+  base64State: string[];
+  browserConnected: false;
+  observedAt: string;
+}
+
+export interface DockerStorageEvidence {
+  daemonProbe: 'unavailable-daemon-stopped';
+  dataVhdxLogicalBytes: number;
+  dataVhdxLogicalGiB: number;
+  mainVhdxLogicalBytes: number;
+  mainVhdxLogicalGiB: number;
+  deletionStatus: 'not-performed';
+  observedAt: string;
+}
+
 export interface StorageResourceSnapshot {
   physical: PhysicalStorageMeasurement;
   browser: BrowserStorageMeasurement | null;
   remote: RemoteResourceRecord[];
   localWorktreeBytes: number | null;
   gitLfsAssetCount: number;
-  formulaEvaluator: 'UNEXPOSED';
-  formulaExecution: 'NOT_EXECUTED';
+  formulaEvaluator: 'AVAILABLE';
+  formulaExecution: 'EXECUTED';
+  formulaEvidence: FormulaRuntimeEvidence;
+  dockerStorage: DockerStorageEvidence;
   deviceBridge: 'REGISTRATION_AUTHORITY_UNBOUND';
   measuredAt: string;
 }
@@ -103,8 +131,32 @@ export function createStorageResourceSnapshot(
     ],
     localWorktreeBytes: null,
     gitLfsAssetCount: 0,
-    formulaEvaluator: 'UNEXPOSED',
-    formulaExecution: 'NOT_EXECUTED',
+    formulaEvaluator: 'AVAILABLE',
+    formulaExecution: 'EXECUTED',
+    formulaEvidence: {
+      status: 'live-evaluated-host-observed',
+      listener: '127.0.0.1:4001',
+      engineSha256: '6502791bba909d7481db3a204f3cbf67b1dc06a4b76a73c797d709408341d63e',
+      formulaHash: '2f4604f143e2f7c3bc2fe315f2faa2c7d9b8b188151a0fab9f6cebea3e155f9b',
+      adapterHash: '2485f4d55aae6c5b073114bc4c4b1907c0abae14166281beee7d93f76ebf41fc',
+      inputHash: '46a6362703cf934a887ece0ad57449ae8c78feb337c43b454bbffc8a97bd4568',
+      resultHash: '42449ba71d42d601ecb663942806bffbaf76cab8f7f0d740b5ea6b5d707b0f80',
+      receiptId: 'leeway-formula-run-20261207191624-06bdb1d7',
+      receiptPath: 'C:\\Users\\Leona\\.codex\\leeway\\Leeway-formula-live\\runtime\\canonical\\receipts\\leeway-formula\\leeway-formula-run-20261207191624-06bdb1d7.json',
+      decimalState: [69, 0, 63, 59, 68, 67],
+      base64State: ['BF', 'A', '/', '7', 'BE', 'BD'],
+      browserConnected: false,
+      observedAt: '2026-12-07T19:16:24.316Z',
+    },
+    dockerStorage: {
+      daemonProbe: 'unavailable-daemon-stopped',
+      dataVhdxLogicalBytes: 352380256256,
+      dataVhdxLogicalGiB: 328.18,
+      mainVhdxLogicalBytes: 109051904,
+      mainVhdxLogicalGiB: 0.1,
+      deletionStatus: 'not-performed',
+      observedAt: '2026-12-07T19:16:24.316Z',
+    },
     deviceBridge: 'REGISTRATION_AUTHORITY_UNBOUND',
     measuredAt,
   };

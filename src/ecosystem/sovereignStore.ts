@@ -402,6 +402,7 @@ export class SovereignEcosystemStore {
       return {
         ...def,
         ...parsed,
+        storageResources: def.storageResources,
         apps: reconcilePersistedAppRecords(storedApps),
         lightforms: storedLightforms.map((lightform) => ({
           ...lightform,

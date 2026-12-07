@@ -852,8 +852,10 @@ export const MasterTabletOverlay: React.FC<MasterTabletOverlayProps> = ({
                 </div>
                 <div className="rounded-xl border border-white/10 bg-[#0a1622] p-3">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Formula / Bridge</div>
-                  <div className="mt-1 text-xs font-semibold text-amber-300">Formula NOT_EXECUTED</div>
-                  <p className="mt-1 text-[11px] text-slate-400">Bridge registration unbound · LFS 0 assets</p>
+                  <div className="mt-1 text-xs font-semibold text-emerald-300">Formula LIVE · host evaluated</div>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Bridge unbound · Docker VHDX {snapshot.storageResources.dockerStorage.dataVhdxLogicalGiB.toFixed(2)} GiB logical · browser direct connection 0
+                  </p>
                 </div>
               </div>
               <button

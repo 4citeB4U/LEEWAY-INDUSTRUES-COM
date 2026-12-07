@@ -53,7 +53,11 @@ test('storage resource accounting keeps physical, browser and remote domains sep
   assert.equal(snapshot.physical.availableBytes, null);
   assert.equal(snapshot.browser?.pressure, 0.25);
   assert.equal(snapshot.remote[0].availableDiskCapacityBytes, null);
-  assert.equal(snapshot.formulaExecution, 'NOT_EXECUTED');
+  assert.equal(snapshot.formulaExecution, 'EXECUTED');
+  assert.equal(snapshot.formulaEvidence.browserConnected, false);
+  assert.equal(snapshot.formulaEvidence.engineSha256, '6502791bba909d7481db3a204f3cbf67b1dc06a4b76a73c797d709408341d63e');
+  assert.equal(snapshot.dockerStorage.dataVhdxLogicalGiB, 328.18);
+  assert.equal(snapshot.dockerStorage.deletionStatus, 'not-performed');
   assert.equal(snapshot.deviceBridge, 'REGISTRATION_AUTHORITY_UNBOUND');
 });
 
