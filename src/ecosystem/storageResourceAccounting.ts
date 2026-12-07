@@ -83,12 +83,21 @@ export interface ModelInventoryEvidence {
 }
 
 export interface ContinuumSourceClosureEvidence {
-  status: 'historical-implementations-found-current-paths-missing';
+  status: 'historical-implementations-found-readiness-blocked-at-current-path';
   currentRuntimeRevision: '884f2647cf4dc331f0d5751b6d19bfdac7930622';
   missingPaths: string[];
   historicalCommits: Record<string, string>;
+  historicalBlobs: Record<string, string>;
   exactCompatibility: 'NOT_VERIFIED_DIVERGED_HISTORY';
   ldwmdInferenceProviderStatus: 'present-in-runtime-clone';
+  readinessProbe: {
+    status: 'FAILED_READINESS_INSPECTION';
+    reportSha256: 'dacc865bfb37a88e267be8c529b03ad2226e957345df4fc173df0d5c32857aad';
+    firstMissingPath: 'automation-runtime/src/continuum/continuum-federation.mjs';
+    formulaGoldenStatus: 'ACTUAL_GOLDEN_SELF_CHECK_ONLY_NOT_INFERENCE_DECISION';
+    modelMetadataExecuted: false;
+    neuralExecutionExecuted: false;
+  };
 }
 
 export interface StorageResourceSnapshot {
@@ -220,7 +229,7 @@ export function createStorageResourceSnapshot(
       },
     ],
     continuumSourceClosure: {
-      status: 'historical-implementations-found-current-paths-missing',
+      status: 'historical-implementations-found-readiness-blocked-at-current-path',
       currentRuntimeRevision: '884f2647cf4dc331f0d5751b6d19bfdac7930622',
       missingPaths: [
         'automation-runtime/src/continuum/continuum-federation.mjs',
@@ -234,8 +243,22 @@ export function createStorageResourceSnapshot(
         'automation-runtime/src/continuum/continuum-provider-registry.mjs': 'a10f41933720ecca8275beeef72d659997ecc22f',
         'automation-runtime/src/continuum/providers/jsonl-durable-provider.mjs': '725c17e364235849dd9fcfa73cacb43573c35971',
       },
+      historicalBlobs: {
+        'automation-runtime/src/continuum/continuum-federation.mjs': '9b8303373bda999862e2b667e149ac507eebad7f',
+        'automation-runtime/src/continuum/continuum-registry.mjs': '460e943e3e6cc754d6b50fd0e6577f754a900f26',
+        'automation-runtime/src/continuum/continuum-provider-registry.mjs': 'df79d284e27f42f183c6359f0db65248e2b0f4d3',
+        'automation-runtime/src/continuum/providers/jsonl-durable-provider.mjs': '96f2abd17052a26476ed7f159a16e8fee12e913f',
+      },
       exactCompatibility: 'NOT_VERIFIED_DIVERGED_HISTORY',
       ldwmdInferenceProviderStatus: 'present-in-runtime-clone',
+      readinessProbe: {
+        status: 'FAILED_READINESS_INSPECTION',
+        reportSha256: 'dacc865bfb37a88e267be8c529b03ad2226e957345df4fc173df0d5c32857aad',
+        firstMissingPath: 'automation-runtime/src/continuum/continuum-federation.mjs',
+        formulaGoldenStatus: 'ACTUAL_GOLDEN_SELF_CHECK_ONLY_NOT_INFERENCE_DECISION',
+        modelMetadataExecuted: false,
+        neuralExecutionExecuted: false,
+      },
     },
     deviceBridge: 'REGISTRATION_AUTHORITY_UNBOUND',
     measuredAt,

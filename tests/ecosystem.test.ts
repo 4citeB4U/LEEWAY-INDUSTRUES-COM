@@ -65,6 +65,9 @@ test('storage resource accounting keeps physical, browser and remote domains sep
   assert.equal(snapshot.modelInventory.every((model) => model.neuralExecution === false), true);
   assert.equal(snapshot.continuumSourceClosure.missingPaths.length, 4);
   assert.equal(snapshot.continuumSourceClosure.exactCompatibility, 'NOT_VERIFIED_DIVERGED_HISTORY');
+  assert.equal(snapshot.continuumSourceClosure.readinessProbe.status, 'FAILED_READINESS_INSPECTION');
+  assert.equal(snapshot.continuumSourceClosure.readinessProbe.firstMissingPath, 'automation-runtime/src/continuum/continuum-federation.mjs');
+  assert.equal(snapshot.continuumSourceClosure.readinessProbe.neuralExecutionExecuted, false);
   assert.equal(snapshot.deviceBridge, 'REGISTRATION_AUTHORITY_UNBOUND');
 });
 
