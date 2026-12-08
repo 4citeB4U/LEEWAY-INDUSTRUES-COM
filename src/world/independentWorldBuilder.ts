@@ -1013,7 +1013,7 @@ export function createIndependentWorld(
       }
 
       if (world.visualIdentity.theme === 'marketplace') {
-        const logoTexture = new THREE.TextureLoader().load('/assets/leeway-watch-win-sale-creator.webp');
+        const logoTexture = new THREE.TextureLoader().load('./assets/leeway-watch-win-sale-creator.webp');
         logoTexture.colorSpace = THREE.SRGBColorSpace;
         const logoMaterial = new THREE.SpriteMaterial({
           map: logoTexture,

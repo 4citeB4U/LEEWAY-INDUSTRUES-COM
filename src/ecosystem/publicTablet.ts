@@ -41,7 +41,7 @@ export const PUBLIC_WORKSTATION_LAUNCHES: Readonly<Record<string, PublicWorkstat
   },
   'watch-win-sale': {
     kind: 'embedded',
-    src: '/assets/aistudio/Watch-Win-Sale-Branded_a661f8fb.html',
+    src: './assets/aistudio/Watch-Win-Sale-Branded_a661f8fb.html',
     notice:
       'Full-screen Watch-Win-Sale preview. Campaign booking, publication, and checkout are not connected.',
     fullScreen: true,

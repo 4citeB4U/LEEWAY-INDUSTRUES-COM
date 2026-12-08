@@ -97,7 +97,7 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onAuthenticated, onExplore
         <div className="relative flex flex-col items-center">
           <div className="relative h-44 w-44 overflow-hidden rounded-2xl border-2 border-amber-400/70 bg-[#071624] p-1 shadow-[0_0_48px_rgba(245,158,11,0.28)]">
             <img
-              src="/assets/leeway-watch-win-sale-creator.webp"
+              src="./assets/leeway-watch-win-sale-creator.webp"
               alt="LeeWay Creator Emblem"
               className="h-full w-full object-contain"
             />
@@ -138,7 +138,7 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onAuthenticated, onExplore
         <div className="w-full max-w-xl rounded-3xl border border-cyan-400/30 bg-[#07111a] p-6 text-center shadow-[0_24px_80px_rgba(0,0,0,0.85)] sm:p-8">
           <div className="mx-auto h-24 w-24 overflow-hidden rounded-2xl border border-amber-400/40 bg-[#05101a] p-1.5">
             <img
-              src="/assets/leeway-watch-win-sale-creator.webp"
+              src="./assets/leeway-watch-win-sale-creator.webp"
               alt="LeeWay Sovereign Ecosystem emblem"
               className="h-full w-full object-contain"
             />
@@ -196,7 +196,7 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onAuthenticated, onExplore
             <div className="w-full">
               <div className="mx-auto h-36 w-36 overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-[#05101a] p-1.5 shadow-[0_0_40px_rgba(245,158,11,0.25)]">
                 <img
-                  src="/assets/leeway-watch-win-sale-creator.webp"
+                  src="./assets/leeway-watch-win-sale-creator.webp"
                   alt="LeeWay Creator Commercial Emblem"
                   className="h-full w-full object-contain"
                 />

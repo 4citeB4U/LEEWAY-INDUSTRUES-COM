@@ -364,7 +364,7 @@ export default function App() {
     controllerRef.current?.clearWorldFocus();
     setWidgetWindow({
       title,
-      src: '/assets/aistudio/Watch-Win-Sale-Branded_a661f8fb.html',
+      src: './assets/aistudio/Watch-Win-Sale-Branded_a661f8fb.html',
       fullScreen: true,
       notice:
         'Full-screen Watch-Win-Sale preview. Campaign booking, publication, and checkout are not connected.',
@@ -694,7 +694,7 @@ export default function App() {
           </div>
           <div className="p-2">
             <img
-              src="/assets/aistudio/image_6deeb86f.png"
+              src="./assets/aistudio/image_6deeb86f.png"
               alt="Original circuit board artwork used as reference"
               referrerPolicy="no-referrer"
               className="h-auto w-full rounded-lg object-cover"

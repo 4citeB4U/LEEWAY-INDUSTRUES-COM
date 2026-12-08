@@ -459,12 +459,12 @@ export const MasterTabletOverlay: React.FC<MasterTabletOverlayProps> = ({
                   </div>
                   <iframe
                     title="Watch-Win-Sale commercial and advertising experience"
-                    src="/assets/aistudio/Watch-Win-Sale-Branded_a661f8fb.html"
+                    src="./assets/aistudio/Watch-Win-Sale-Branded_a661f8fb.html"
                     loading="lazy"
                     className="h-[min(74vh,900px)] w-full rounded-xl border border-white/10 bg-[#090e16]"
                   />
                   <a
-                    href="/assets/aistudio/Watch-Win-Sale-Branded_a661f8fb.html"
+                    href="./assets/aistudio/Watch-Win-Sale-Branded_a661f8fb.html"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex text-xs font-medium text-cyan-300 underline underline-offset-2"

@@ -694,7 +694,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             <div className="flex shrink-0 items-center gap-3">
               <div className="relative h-12 w-12 overflow-hidden rounded-full border border-cyan-300/75 bg-[#081a2c] shadow-[0_0_15px_rgba(34,211,238,0.45)] sm:h-16 sm:w-16">
                 <img
-                  src="/assets/tablet-icons/small.webp"
+                  src="./assets/tablet-icons/small.webp"
                   alt="LeeWay Official Emblem"
                   className="h-full w-full object-cover"
                 />

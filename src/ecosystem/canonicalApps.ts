@@ -56,7 +56,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Employment',
     category: 'Workforce',
     version: '2.4.0',
-    iconPath: '/assets/tablet-icons/digital-employment-center.webp',
+    iconPath: './assets/tablet-icons/digital-employment-center.webp',
     accessLevel: 'member',
     story: 'Establish digital roles, verified qualifications, and cross-world worker assignments.',
     purpose:
@@ -77,7 +77,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Model Hub',
     category: 'Devices',
     version: '3.1.0',
-    iconPath: '/assets/tablet-icons/model-hub.webp',
+    iconPath: './assets/tablet-icons/model-hub.webp',
     accessLevel: 'member',
     story: 'Manage eligible model capabilities, weights, and computational intelligence routes.',
     purpose:
@@ -98,7 +98,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Office Suites',
     category: 'Office',
     version: '2.8.2',
-    iconPath: '/assets/tablet-icons/office-suites.webp',
+    iconPath: './assets/tablet-icons/office-suites.webp',
     accessLevel: 'public',
     story: 'Create and manage manuscripts, spreadsheets, presentations, and PDF research workspaces.',
     purpose:
@@ -119,7 +119,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'IDE',
     category: 'Creation',
     version: '4.0.1',
-    iconPath: '/assets/tablet-icons/leeway-ide.webp',
+    iconPath: './assets/tablet-icons/leeway-ide.webp',
     accessLevel: 'member',
     story: 'Develop software, web applications, and sovereign ecosystem modules.',
     purpose:
@@ -140,7 +140,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Content Foundry',
     category: 'Creation',
     version: '2.6.0',
-    iconPath: '/assets/tablet-icons/content-foundry.webp',
+    iconPath: './assets/tablet-icons/content-foundry.webp',
     accessLevel: 'member',
     story: 'Produce multimedia artifacts, commercials, and visual studio releases.',
     purpose:
@@ -161,7 +161,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Watch-Win-Sale Marketplace',
     category: 'Downloadable marketplace',
     version: '3.2.0',
-    iconPath: '/assets/tablet-icons/small.webp',
+    iconPath: './assets/tablet-icons/small.webp',
     accessLevel: 'public',
     isMarketplaceWorld: true,
     story: 'Let the work meet the world through commercials, advertisements, official promotions, and LeeWay product sales.',
@@ -184,7 +184,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Content Vault',
     category: 'Information',
     version: '2.9.0',
-    iconPath: '/assets/tablet-icons/content-vault.webp',
+    iconPath: './assets/tablet-icons/content-vault.webp',
     accessLevel: 'member',
     story: 'Explore a metadata-only, browser-local Content Vault preview.',
     purpose:
@@ -205,7 +205,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Continuum',
     category: 'Information',
     version: '2.9.0',
-    iconPath: '/assets/tablet-icons/continuum.webp',
+    iconPath: './assets/tablet-icons/continuum.webp',
     accessLevel: 'member',
     story: 'Carry authorized artifacts, context, and lineage forward across the work.',
     purpose:
@@ -226,7 +226,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Diagnostics',
     category: 'Devices',
     version: '3.0.4',
-    iconPath: '/assets/tablet-icons/device-diagnostics.webp',
+    iconPath: './assets/tablet-icons/device-diagnostics.webp',
     accessLevel: 'member',
     story: 'Inspect live hardware telemetry, LeeWay GPU loads, and device health.',
     purpose:
@@ -247,7 +247,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'CRM & ERP',
     category: 'Workplace',
     version: '2.5.0',
-    iconPath: '/assets/tablet-icons/crm-erp.webp',
+    iconPath: './assets/tablet-icons/crm-erp.webp',
     accessLevel: 'member',
     story: 'Relationships on one side, enterprise resources on the other.',
     purpose:
@@ -268,7 +268,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Logistics',
     category: 'Business',
     version: '2.3.1',
-    iconPath: '/assets/tablet-icons/leeway-logistics.webp',
+    iconPath: './assets/tablet-icons/leeway-logistics.webp',
     accessLevel: 'member',
     story: 'Coordinate autonomous freight corridors and geographic delivery routing.',
     purpose:
@@ -289,7 +289,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Voice Fabric',
     category: 'Communication',
     version: '2.7.0',
-    iconPath: '/assets/tablet-icons/leeway-voice.webp',
+    iconPath: './assets/tablet-icons/leeway-voice.webp',
     accessLevel: 'public',
     story: 'Shape and preview LeeWay voice experiences, spatial audio, and Agent Lee narration.',
     purpose:
@@ -310,7 +310,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Vision',
     category: 'Communication',
     version: '2.7.0',
-    iconPath: '/assets/tablet-icons/leeway-vision.webp',
+    iconPath: './assets/tablet-icons/leeway-vision.webp',
     accessLevel: 'public',
     story: 'Explore LeeWay optical input, light, and visual insight in a dedicated world.',
     purpose:
@@ -331,7 +331,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Agent Roster',
     category: 'Workforce',
     version: '0.1.0-preview',
-    iconPath: '/assets/tablet-icons/agent-roster.webp',
+    iconPath: './assets/tablet-icons/agent-roster.webp',
     accessLevel: 'public',
     story: 'Explore a public demonstration of the synthetic Lightform identity registry.',
     purpose:
@@ -352,7 +352,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'Agent Skills',
     category: 'Workforce',
     version: '0.1.0-preview',
-    iconPath: '/assets/tablet-icons/agent-skills.webp',
+    iconPath: './assets/tablet-icons/agent-skills.webp',
     accessLevel: 'public',
     story: 'Explore a public demonstration of synthetic-agent learning and simulation facilities.',
     purpose:
@@ -373,7 +373,7 @@ export const CANONICAL_TABLET_APPS: CanonicalTabletApp[] = [
     designation: 'LeeWay Core HQ',
     category: 'Workplace',
     version: '5.0.0',
-    iconPath: '/assets/tablet-icons/digital-brain.webp',
+    iconPath: './assets/tablet-icons/digital-brain.webp',
     accessLevel: 'creator',
     story: 'Creator-authorized sovereign enterprise headquarters, Digital Brain, and Runtime control.',
     purpose:

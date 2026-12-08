@@ -449,7 +449,7 @@ export function createCosmicBackdrop(): CosmicBackdropHandle {
   // Spiral galaxies are evenly distributed over a spherical shell around the motherboard.
   const galaxySpecs = [
     {
-      image: '/assets/galaxies/galaxy-01.png',
+      image: './assets/galaxies/galaxy-01.png',
       size: [50, 58] as const,
       thickness: 2,
       petals: 3,
@@ -458,7 +458,7 @@ export function createCosmicBackdrop(): CosmicBackdropHandle {
       sparkleColor: 0xffc7fa,
     },
     {
-      image: '/assets/galaxies/galaxy-02.png',
+      image: './assets/galaxies/galaxy-02.png',
       size: [48, 57] as const,
       thickness: 1.9,
       petals: 4,
@@ -467,7 +467,7 @@ export function createCosmicBackdrop(): CosmicBackdropHandle {
       sparkleColor: 0x9fe8ff,
     },
     {
-      image: '/assets/galaxies/galaxy-03.png',
+      image: './assets/galaxies/galaxy-03.png',
       size: [52, 60] as const,
       thickness: 2,
       petals: 6,
@@ -476,7 +476,7 @@ export function createCosmicBackdrop(): CosmicBackdropHandle {
       sparkleColor: 0xf0a7ff,
     },
     {
-      image: '/assets/galaxies/galaxy-04.png',
+      image: './assets/galaxies/galaxy-04.png',
       size: [49, 58] as const,
       thickness: 2.1,
       petals: 8,
@@ -485,7 +485,7 @@ export function createCosmicBackdrop(): CosmicBackdropHandle {
       sparkleColor: 0xffdc9e,
     },
     {
-      image: '/assets/galaxies/galaxy-05.png',
+      image: './assets/galaxies/galaxy-05.png',
       size: [51, 60] as const,
       thickness: 2,
       petals: 4,
@@ -494,7 +494,7 @@ export function createCosmicBackdrop(): CosmicBackdropHandle {
       sparkleColor: 0xf7b7ff,
     },
     {
-      image: '/assets/galaxies/galaxy-06.png',
+      image: './assets/galaxies/galaxy-06.png',
       size: [49, 58] as const,
       thickness: 2,
       petals: 6,
@@ -503,7 +503,7 @@ export function createCosmicBackdrop(): CosmicBackdropHandle {
       sparkleColor: 0x9ef0c2,
     },
     {
-      image: '/assets/galaxies/galaxy-07.png',
+      image: './assets/galaxies/galaxy-07.png',
       size: [53, 61] as const,
       thickness: 2.1,
       petals: 3,
@@ -512,7 +512,7 @@ export function createCosmicBackdrop(): CosmicBackdropHandle {
       sparkleColor: 0xfda4af,
     },
     {
-      image: '/assets/galaxies/galaxy-08.png',
+      image: './assets/galaxies/galaxy-08.png',
       size: [50, 59] as const,
       thickness: 2.1,
       petals: 8,

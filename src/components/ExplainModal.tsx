@@ -163,7 +163,7 @@ export const ExplainModal: React.FC<ExplainModalProps> = ({
                   Ecosystem Guide)
                 </span>
                 <a
-                  href="/assets/aistudio/Discover-LeeWay-Public_70587d15.html"
+                  href="./assets/aistudio/Discover-LeeWay-Public_70587d15.html"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-cyan-300 hover:text-cyan-200"
@@ -191,7 +191,7 @@ export const ExplainModal: React.FC<ExplainModalProps> = ({
                 </p>
               </div>
               <iframe
-                src="/assets/aistudio/Discover-LeeWay-Public_70587d15.html"
+                src="./assets/aistudio/Discover-LeeWay-Public_70587d15.html"
                 title="Discover LeeWay — The Living Book"
                 className="h-full min-h-[520px] w-full flex-1 border-0 bg-[#070e16]"
               />

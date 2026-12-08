@@ -367,7 +367,7 @@ function createCentralCpuSealCanvas(maxAnisotropy: number): {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => drawFrame(img);
-    img.src = '/assets/leeway-watch-win-sale-creator.webp';
+    img.src = './assets/leeway-watch-win-sale-creator.webp';
   };
 
   return { tex, loadAuthenticImage };
