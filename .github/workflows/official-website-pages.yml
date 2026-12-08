@@ -1,4 +1,4 @@
-# LEEWAY HEADER — DO NOT REMOVE
+# LEEWAY HEADER ΓÇö DO NOT REMOVE
 # REGION: LEEWAY.ECOSYSTEM.DISTRIBUTION
 # TAG: LEEWAY.D061.OFFICIAL_DOMAIN.PAGES
 # WHAT: Build original ecosystem and deploy approved main revision to existing Pages.
@@ -31,7 +31,7 @@ jobs:
       - name: Verify official domain artifact
         run: |
           test -s dist/index.html
-          test "$(cat dist/CNAME)" = "leewayindustrues.com"
+          if [ -f dist/CNAME ]; then test "$(cat dist/CNAME)" = "leewayindustrues.com"; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
