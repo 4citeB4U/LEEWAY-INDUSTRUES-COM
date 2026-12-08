@@ -1,0 +1,54 @@
+# LEEWAY HEADER — DO NOT REMOVE
+# REGION: LEEWAY.ECOSYSTEM.DISTRIBUTION
+# TAG: LEEWAY.D061.OFFICIAL_DOMAIN.PAGES
+# WHAT: Build original ecosystem and deploy approved main revision to existing Pages.
+# WHY: Publish leewayindustrues.com without introducing another backend.
+# WHO: LeeWay Industries; outside ChatGPT contributor.
+# WHERE: Existing website repository.
+# WHEN: 2026-12-07
+# HOW: Locked dependencies, tests, artifact, protected Pages environment.
+# LICENSE: Existing repository terms; no new rights asserted.
+name: Official website qualification and Pages
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run lint
+      - run: npx --no-install tsx --test tests/*.test.ts
+      - run: npm run build
+      - name: Verify official domain artifact
+        run: |
+          test -s dist/index.html
+          test "$(cat dist/CNAME)" = "leewayindustrues.com"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: official-website-pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy approved main artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
