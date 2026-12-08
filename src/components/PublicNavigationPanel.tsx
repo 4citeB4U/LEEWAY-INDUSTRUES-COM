@@ -197,6 +197,7 @@ export const PublicNavigationPanel = ({
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
+                <a href="https://rapidwebdevelop.com/" target="_blank" rel="noopener noreferrer" className="mt-8 block w-fit rounded-lg border border-cyan-300/40 px-4 py-2.5 text-xs font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">About the Creator</a>
                 <p className="mt-10 border-t border-white/10 pt-4 text-[10px] leading-relaxed text-slate-500">
                   This guide describes the current website preview. It is not a contract, account
                   portal, support case, purchase, provisioning action, or service-availability
