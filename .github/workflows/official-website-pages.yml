@@ -1,4 +1,4 @@
-# LEEWAY HEADER ╬ô├ç├╢ DO NOT REMOVE
+# LEEWAY HEADER Γò¼├┤Γö£├ºΓö£Γòó DO NOT REMOVE
 # REGION: LEEWAY.ECOSYSTEM.DISTRIBUTION
 # TAG: LEEWAY.D061.OFFICIAL_DOMAIN.PAGES
 # WHAT: Build original ecosystem and deploy approved main revision to existing Pages.
@@ -10,6 +10,8 @@
 # LICENSE: Existing repository terms; no new rights asserted.
 name: Official website qualification and Pages
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
