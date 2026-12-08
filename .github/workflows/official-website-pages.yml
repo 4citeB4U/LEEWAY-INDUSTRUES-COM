@@ -1,4 +1,4 @@
-# LEEWAY HEADER ΓÇö DO NOT REMOVE
+# LEEWAY HEADER ╬ô├ç├╢ DO NOT REMOVE
 # REGION: LEEWAY.ECOSYSTEM.DISTRIBUTION
 # TAG: LEEWAY.D061.OFFICIAL_DOMAIN.PAGES
 # WHAT: Build original ecosystem and deploy approved main revision to existing Pages.
@@ -36,7 +36,7 @@ jobs:
         with:
           path: dist
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
