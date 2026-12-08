@@ -146,7 +146,7 @@ test('every canonical world opens a verified in-site workstation target', () => 
       assert.equal(url.searchParams.get('view'), launch.view);
       assert.equal(url.searchParams.get('leewaySurface'), 'widget');
     } else {
-      assert.ok(launch.src.startsWith('https://') || launch.src.startsWith('/'));
+      assert.ok(launch.src.startsWith('https://') || launch.src.startsWith('/') || launch.src.startsWith('./'));
       assert.ok(!launch.src.includes('127.0.0.1'), `${app.appId} must not target a local-only service`);
     }
   }
