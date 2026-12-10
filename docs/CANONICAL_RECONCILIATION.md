@@ -127,6 +127,24 @@ The Creator decision is implemented as a binding map, not a second registry:
 Branch custody: no push/PR/merge was performed. An authorized contributor receives a verified Git
 bundle and patch plus exact inspection/push commands in `handoff/BRANCH_TRANSFER.md`.
 
+## Continuation 03 corrections to earlier reconciliation
+
+- **World count resolved:** the earlier "30 vs 29" discrepancy is 29 enterable worlds plus one
+  motherboard hub record (`TOTAL_IDS=30`, `HUB_RECORDS=1`, `NON_HUB=29`, no duplicates). No world was
+  deleted or renamed. The registry map now explicitly supports multiple worlds per canonical app via
+  `additionalWorldIds`, so no permanent one-to-one restriction is imposed.
+- **Deployment hash finding corrected:** the live filename difference is not a Node-version effect.
+  Controlled builds of `main` on Node 22 and Node 24 both produced `index-DEFRjj5I.js`. A 12-commit
+  bisect produced no local build with the live filename `S3zm9DsP`. However, the **deployed JS bytes
+  are SHA-256-identical** to the local `main` build (`5a1011fc…`, 1,184,494 bytes). CSS is the same
+  size but has a different SHA. Filename mismatch remains an unexplained bundler-naming observation.
+- **Licensing:** neither the canonical repo nor the integration branch contains a `LICENSE` file.
+  Third-party dependency licenses observed from installed packages: React/ReactDOM/Three/Express/
+  Vite/TSX/Tailwind/Motion MIT, lucide-react ISC, dotenv BSD-2-Clause. No license grant is asserted.
+- **Calendar and Excalidraw:** isolated Calendar component tested (31 tests total in branch);
+  Excalidraw qualified at pinned MIT revision but not installed. See `CREATOR_AUTHORIZATION_REPORT.md`
+  for the exact owner actions required for the website→Tablet→Continuum→Fabric transaction.
+
 ## Blocked phases requiring Creator intervention
 
 Phases 06-19 cannot be honestly completed in this environment. Each is blocked by a specific,

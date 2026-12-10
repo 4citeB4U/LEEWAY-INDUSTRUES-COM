@@ -156,6 +156,25 @@ Veritas remains `PRODUCTION_BLOCKED`; Receipt Authority remains `C3 not producti
 **Score remains 0/26.** Remaining work requires owner authorization for branch custody and scoped
 service grants; see `SERVICE_CONTRACT_DISCOVERY.md` §Requested owner action.
 
+## 3C. Continuation 03 evidence (2026-12-10) — source / isolated / live / production separated
+
+| Item | Source implemented | Isolated qualification | Live integration | Independent production acceptance |
+|---|---|---|---|---|
+| Branch custody | Verified bundle + patch, `main` is ancestor, 5→6 commits, authors are local contributor identity | Bundle `git bundle verify` PASS; source secret scan 0 hits; no LICENSE in branch (canonical also none) | No push/PR — blocked on authorized contributor | NOT ATTEMPTED |
+| 30 vs 29 worlds | 30 records in `worldStore.ts`: 29 enterable worlds + 1 motherboard hub; 0 duplicates | Count script output: `TOTAL_IDS=30`, `HUB_RECORDS=1`, `NON_HUB=29`, `DUPLICATES=` | No world deleted/renamed | NOT ATTEMPTED |
+| Registry extension | `worldApplicationMap.ts` supports many-to-one via `additionalWorldIds`; 16 canonical apps preserved | 27→31 tests PASS; lint PASS | No live launch through Tablet | NOT ATTEMPTED |
+| Deployment build | Node 22 isolated via `npx -y node@22` (v22.24.0); global Node 24 untouched | `main` + Node 22 → `index-DEFRjj5I.js`; same as Node 24 build. Last 12 commits built; none produced the live filename `S3zm9DsP` | **Live JS SHA-256 `5a1011fc445b1602c5cffe5878a8bd048712416dd649d4fff5ead79727625d49` equals local `main` build JS SHA-256 exactly** (1,184,494 bytes). Live CSS same byte length but different SHA (`27ed20a0…` vs `96115c17…`) — unresolved. Both custom domain and `github.io` serve the same asset filenames. | NOT ATTEMPTED |
+| Runtime recheck | Process/command lines identified for all probed services | Health probes repeated: 8879 RUNNING, 4011 READY_PASS local-lite, 3071 PASS, 8008 transport-only, 5332 ready/provider false, 4271 404 on probed routes, 4289/8890/3217 offline | Live processes observed; no restart or bypass performed | NOT ATTEMPTED |
+| Native Calendar | `calendarApp.ts` with CRUD, day/week/month/year views, deterministic manifest, localStorage adapter | 4 new tests PASS (31 total); store isolation and invalid-input rejection verified | Not registered in Tablet; no Continuum custody | NOT ATTEMPTED |
+| Excalidraw | MIT license, pinned `02fbf77ded170d9405ca7c4b94f30c4652d8278a`, Node ≥22.13, pnpm ≥11 | Source qualification recorded in `EXCALIDRAW_QUALIFICATION.md` | **Not downloaded/built/installed** — no qualified runtime grant | NOT ATTEMPTED |
+| Website→Tablet→Continuum→Fabric transaction | Not implemented | No simulated transaction created | **BLOCKED** on Zitadel, Continuum, Veritas, Receipt, Tablet and Fabric grants — see `CREATOR_AUTHORIZATION_REPORT.md` | NOT ATTEMPTED |
+
+**Score remains 0/26.** No skipped test is recorded as passed. The only full production readback
+achieved is deployment artifact content identity (JS SHA-256 match); that is not compliance.
+
+Deployed-vs-local filename mismatch is recorded as an unresolved bundler-naming observation, not
+asserted to be caused by Node version (the controlled Node 22 and Node 24 builds were identical).
+
 ## 4. COPYABLE ACCEPTANCE REPORT
 
 ```text
