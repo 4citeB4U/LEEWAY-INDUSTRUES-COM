@@ -1,0 +1,157 @@
+# LEEWAY SOVEREIGN WEBSITE — SOURCE-GROUNDED ACCEPTANCE REPORT
+
+**Authority:** Leonard Lee — The Creator
+**Assigned contributor:** OpenCode (this session)
+**Date of review:** 2026-12-09
+**Reviewed tree:** `E:\leeway-website-2`
+**Baseline:** 0 / 26 verified (every item starts UNVERIFIED)
+
+> This report follows the mission's own honesty gates: *"Create a source-grounded compliance matrix"*, *"Do not assume that existing interface elements represent functioning capabilities"*, *"Do not use mocked services as production acceptance evidence"*, *"Do not conceal skipped tests"*, and *"Do not claim 100% LeeWay compliance without canonical Standards review and independent qualification."*
+
+---
+
+## 0. GATING FINDING — REPOSITORY IDENTITY IS NOT VERIFIED
+
+Before any acceptance credit can be assigned, the mission requires verification that the canonical repository is the one being modified (Mission §01).
+
+| Check | Result | Source |
+|---|---|---|
+| Canonical repo from mission | `https://github.com/4citeB4U/LEEWAY-INDUSTRUES-COM` | Mission §01 (user-supplied) |
+| Working tree is a git repo | **NO** — `fatal: not a git repository (or any of the parent directories): .git` | `git status` / `git rev-parse` run in `E:\leeway-website-2` |
+| Package identity | `"name": "react-example"`, `"version": "0.0.0"` | `package.json:2-4` |
+| Project identity | `LeeWay World Studio` — "Interactive 3D world-building studio … Image-to-3D reconstruction engine" | `metadata.json`, `index.html:6-9` |
+| Provenance | "Run and deploy your AI Studio app", AI Studio app link | `README.md:5-9` |
+| Deployment config in tree | **None found** — no `.github/`, no Pages workflow, no canonical hosting config | Directory listing |
+| Domain check | `leewayindustrues.com` not referenced anywhere in tree | Grep |
+
+**Conclusion:** `E:\leeway-website-2` is an unversioned AI Studio scaffold / 3D editor, **not** the canonical `LEEWAY-INDUSTRUES-COM` repository and **not** a verified deployment source. The governance code added in the previous turn (`server.ts`, `SettingsModal.tsx`) exists only in this non-canonical tree. It is therefore **local implementation evidence, not compliance evidence**. No acceptance item can be marked verified until the owning repository, branch, commit and deployed revision are identified and the work is reconciled there.
+
+**Rollback for prior local changes:** revert `server.ts` governance endpoints and the `SettingsModal.tsx` governance panel in this tree once the canonical repo is located; reapply there through the owning contributor.
+
+---
+
+## 1. SOURCE INVENTORY (what actually exists here)
+
+| Area | Actual implementation | Source |
+|---|---|---|
+| Frontend | React 19 + Vite 8 + Tailwind 4 + Three.js 0.187 | `package.json:14-27` |
+| Backend | Express 4 in `server.ts`; `npm run dev` = `tsx server.ts`; Vite middleware in dev, static `dist/` in production | `server.ts:109-390` |
+| Server endpoints | `GET /api/health`, `GET /api/governance/status`, `POST /api/governance/creator/login`, `POST /api/governance/creator/logout`, `POST /api/governance/receipts`, `POST /api/governance/receipts/verify`, `POST /api/reconstruct-3d` | `server.ts:113-370` |
+| 3D worlds | 29 world records (motherboard hub + 28) with procedural geometry, street nodes, citizens, portals, day/night orbit | `src/engine/worldStore.ts`, `src/components/WorldViewport3D.tsx` |
+| Persistence | `localStorage` only — keys `leeway_studio_worlds_v6`, `leeway_studio_custom_catalog_v1`, `leeway_studio_recent_assets_v1` | `src/engine/worldStore.ts:9-11,1359-1519` |
+| Assets | Canonical procedural asset catalog, GLB import/export with qualification report | `src/engine/catalog.ts`, `src/engine/glbPipeline.ts` |
+| AI | Gemini via `@google/genai` for image-to-3D only; model id `gemini-4-hydrogen` | `server.ts:94-107,208-370` |
+| "Sims" / citizens | Deterministic, explicitly **zero-LLM** civic construction simulation; FNV-style `"VERITAS-…"` hashes | `src/engine/simsSimulation.ts:5-13,97-110` |
+| Tablet | Floating iframe to `https://4citeb4u.github.io/Leeway-Agent-Virtual-Tablet/` — a preview, not an integrated Tablet | `src/components/FloatingTabletWidget.tsx:13-14,186-188` |
+| Branding | Required footer and watermark strings present verbatim | `src/data/leewayCopy.ts:53-54`, `src/App.tsx:2293` |
+| Interface | Independently collapsible left/right sidebars, settings gear, display toggles | `src/App.tsx:1579-1839,2159-2269`, `src/components/SettingsModal.tsx` |
+
+---
+
+## 2. COMPLIANCE MATRIX — 26 ACCEPTANCE ITEMS
+
+Status key: **UNVERIFIED** = no canonical, independent, production-grade evidence (the only acceptable status for a pass). "Local evidence" notes describe code observed in this tree; they do **not** constitute acceptance.
+
+| # | Acceptance item | Status | Evidence FOR (local, non-canonical) | Evidence AGAINST / deficiency |
+|---|---|---|---|---|
+| 1 | Canonical LeeWay Standards compliance | UNVERIFIED | `/api/governance/status` returns `{id:'LEEWAY-CANONICAL-STANDARDS', version:'1.0', status:'declared'}` (`server.ts:122-139`) | A hard-coded string labelled `declared` is not the canonical Standards document; no R01–R25 matrix, no Engineering contracts, no Standards review. Repo identity unverified (§0). |
+| 2 | Root of Trust and Creator authentication | UNVERIFIED | Env-backed password login, timing-safe compare, HttpOnly/SameSite=Strict session cookie (`server.ts:17,141-177`) | In-memory `Map` sessions (lost on restart), no Zitadel, no MFA/reauth/recovery, no role separation (visitor/customer/employee/contributor/Creator), no server-side authorization on any non-governance route. Competing password DB — explicitly forbidden by Mission §06. |
+| 3 | Independent Veritas and receipt verification | UNVERIFIED | HMAC-SHA256 receipt issue + verify endpoints (`server.ts:45-74,179-206`); Settings panel self-test | **Self-issued and self-verified with the same secret** — not independent. `receiptSecret` falls back to a random per-process value (`server.ts:18`) so receipts break on restart. No canonical receipt readback. Separately, `simsSimulation.ts:97-110` emits `"VERITAS-…"` strings from a non-cryptographic FNV-style hash — mocked verification presented as real. |
+| 4 | Public website independent of personal computer | UNVERIFIED | Express serves static `dist/` in production (`server.ts:379-385`) | No deployment workflow, no Pages config, no verified live revision here. Running it still requires this machine / `npm run dev`. |
+| 5 | Original immersive 3D universe preserved | UNVERIFIED | Motherboard hub, emerald/CPU identity, scroll-driven descent, worlds-within-worlds, required footer/watermark (`App.tsx:1197-1257,2272-2293`, `leewayCopy.ts:53-54`) | Visual preservation observed locally; cannot be credited against canonical approved implementation until repo reconciliation. Full visual regression not performed. |
+| 6 | All approved product worlds functional | UNVERIFIED | 29 worlds defined with environments, portals, objects (`worldStore.ts`); navigation and walk/fly modes (`App.tsx:1164-1182`) | "Functional" here means enterable 3D scenes, not the operational product worlds required by Mission §16-19. Roads/traffic geometry not audited against "must not arbitrarily terminate"; no per-world service integration. |
+| 7 | Intelligent citizens and LLM androids | UNVERIFIED | Light-being archetypes, identity cards (`EntityIdCardModal.tsx`), distinguishable androids in catalog | Citizens are deterministic simulated actors; `simsSimulation.ts:5-13` explicitly says "ZERO-LLM … NO LLM calls!" and context responses are not qualified intelligence. No provider/model disclosure controls bound to real services. |
+| 8 | Watch-Win-Sale operational workflows | UNVERIFIED | `watch-win-sale-world` 3D world exists (`worldStore.ts:182`) | No campaigns, advertiser onboarding, commercial submission, coupons, reward funding, qualified-view verification, CRM linkage or analytics. Visual world only. |
+| 9 | Creator Master Tablet website administration | UNVERIFIED | "Try Virtual Tablet" opens an external iframe (`FloatingTabletWidget.tsx:13-14,186`) | No integrated Command Center; no page/content/product/world/customer/CRM/hosting/release administration. External iframe is explicitly not an integrated Tablet (Mission §05). |
+| 10 | Compact interface and persistent settings | UNVERIFIED | Collapsible sidebars, settings toggles, keyboard shortcuts (`App.tsx:980-1032,1579-1839`) | UI visibility state is **not persisted**; only worlds/catalog/recents use `localStorage`. "Hide" is visual only. Accessibility audit not performed. |
+| 11 | CRM, workforce and customer support | UNVERIFIED | `crm-erp-world`, `employment-world`, static "Customer Support" info sheet (`App.tsx:1800`) | No CRM records, no support workflow, no workforce/Blackboard integration. Informational text only. |
+| 12 | Telegram and mining integration | UNVERIFIED | None found | No Telegram channel, no qualified mining operation or measured performance. Any display would be fabricated. |
+| 13 | Customer registration and provisioning | UNVERIFIED | None found | No Zitadel, no registration, no entitlement, no idempotent provisioning. Forbidden competing login DB added instead (`server.ts` password). |
+| 14 | Personal worlds and Tablets | UNVERIFIED | User-created nested worlds saved to `localStorage` (`App.tsx:865-978`) | No per-customer environment, no personal Tablet, no isolation, no provisioning authority. |
+| 15 | Customer isolation and entitlements | UNVERIFIED | None found | Single-tenant local app; no entitlements, no tenancy boundaries, no claim enforcement. |
+| 16 | Native calendar installed and functioning | UNVERIFIED | None found | No calendar application, no persistence/restart proof, no Tablet registration, no qualified source repo. |
+| 17 | Real GitHub application installed and running | UNVERIFIED | GLB import from local files only (`App.tsx:829-863`) | No GitHub URL submission, provenance/license/pinned-revision qualification, download/build/self-host, start/stop/update/rollback. |
+| 18 | Self-hosting without Docker dependency | UNVERIFIED | Local Express dev/prod server for this one app | No Hosting Department, Runtime Fabric/Resource Governor integration, resource limits, TLS, domain binding or customer access. |
+| 19 | Actual Continuum file transfer | UNVERIFIED | JSON snapshot download (`App.tsx:621-632`), local `localStorage` persistence | No Continuum authority, no upload/download/versioning/conflict handling/cross-device transfer. JSON export ≠ Continuum. |
+| 20 | Cross-device access and synchronization | UNVERIFIED | Responsive CSS + external Tablet iframe | No device enrollment, no sync, no portable identity. Local storage is device-bound. |
+| 21 | Persistent browser extensions | UNVERIFIED | None found | No Chrome/Edge/Firefox/Safari packages, no recovery manifest, no native-host binding, no extension tests. |
+| 22 | Actual diagnostics and resource management | UNVERIFIED | `/api/health` returns booleans; `diagnostics-world` and inspection panels show simulation state | No CONNECTED/DISCONNECTED/DEGRADED/BLOCKED/UNAVAILABLE/UNVERIFIED taxonomy, no measurements/timestamps, no resource governor. Simulated green indicators are not health verification. |
+| 23 | Qualified GitHub updates and rollback | UNVERIFIED | `handleResetWorldToCanonical()` restores local seed world (`App.tsx:601-619`) | No signed release manifests, no GitHub Matrix, no post-update health/integrity verification. |
+| 24 | Recovery without original hardware | UNVERIFIED | World JSON export/import via browser | Recovery depends on the same browser/device `localStorage`; no Continuum-backed or device-independent recovery. |
+| 25 | Security and unauthorized-access rejection | UNVERIFIED | Timing-safe password compare, HttpOnly cookie, receipt HMAC (`server.ts`) | No rate limiting, CSRF protection, replay/nonce binding, session revocation, server-side authorization on data endpoints, secrets isolated from bundle except via env. Denial tests not run. `creatorSessions` is in-memory. |
+| 26 | End-to-end production qualification | UNVERIFIED | `npm run lint` and `npm run build` previously passed in this tree; `/api/health` responds | No E2E suite, no browser verification record, no production deployment, no independent Veritas qualification. Mocks cannot be acceptance evidence. |
+
+**Verified: 0 / 26. Unverified: 26 / 26.**
+
+---
+
+## 3. GOVERNANCE SLICE — IMPLEMENTED VS. REQUIRED (detail for Mission §§01-03, 06, 21)
+
+Implemented locally in this tree:
+- `server.ts:17` creator password from `LEEWAY_CREATOR_PASSWORD`; `server.ts:141-167` login with `timingSafeEqual` and 4-hour HttpOnly/SameSite=Strict cookie; `server.ts:169-177` logout.
+- `server.ts:30-74` canonical stable-stringify + HMAC-SHA256 receipt issue and verification.
+- `server.ts:122-139` `/api/governance/status` panel; `src/components/SettingsModal.tsx:84-150,390-458` UI panel.
+
+Defects that must be corrected before this slice can be called compliant:
+1. **Non-independent verification** — issuer and verifier share `LEEWAY_RECEIPT_SECRET`; Independent Veritas requires a separate custody/readback path.
+2. **Non-durable secret** — `LEEWAY_RECEIPT_SECRET || randomBytes(32)` (`server.ts:18`) makes receipts unverifiable after restart.
+3. **Competing identity authority** — a password map contradicts Mission §06 (Zitadel + Root of Trust, no competing login database).
+4. **In-memory sessions** — restart loses all sessions; no revocation list.
+5. **"declared" standards stub** — literal string, not the canonical Standards/R01–R25.
+6. **Mocked receipts elsewhere** — `simsSimulation.ts:97-110` labels FNV hashes as `LEEWAY-VERITAS`; must be removed or explicitly marked as simulation.
+7. **No authorization on consequential routes** — only `/api/governance/receipts` checks auth; others do not.
+8. **Placed in the wrong repository** — see §0.
+
+Recommended correction order once canonical repo is confirmed: (a) verify repo/deployment identity; (b) remove mock Veritas claims; (c) replace password auth with canonical Zitadel/Root-of-Trust integration; (d) externalize receipt custody to Independent Veritas with durable key management; (e) add server-side authorization, rate limiting and replay protection; (f) then re-run the matrix.
+
+---
+
+## 4. COPYABLE ACCEPTANCE REPORT
+
+```text
+LEEWAY website acceptance — manual evidence-based qualification tracker
+0/26 — ALL ITEMS UNVERIFIED (source audit 2026-12-09, tree E:\leeway-website-2)
+
+[ ] Canonical LeeWay Standards compliance
+[ ] Root of Trust and Creator authentication
+[ ] Independent Veritas and receipt verification
+[ ] Public website independent of personal computer
+[ ] Original immersive 3D universe preserved
+[ ] All approved product worlds functional
+[ ] Intelligent citizens and LLM androids
+[ ] Watch-Win-Sale operational workflows
+[ ] Creator Master Tablet website administration
+[ ] Compact interface and persistent settings
+[ ] CRM, workforce and customer support
+[ ] Telegram and mining integration
+[ ] Customer registration and provisioning
+[ ] Personal worlds and Tablets
+[ ] Customer isolation and entitlements
+[ ] Native calendar installed and functioning
+[ ] Real GitHub application installed and running
+[ ] Self-hosting without Docker dependency
+[ ] Actual Continuum file transfer
+[ ] Cross-device access and synchronization
+[ ] Persistent browser extensions
+[ ] Actual diagnostics and resource management
+[ ] Qualified GitHub updates and rollback
+[ ] Recovery without original hardware
+[ ] Security and unauthorized-access rejection
+[ ] End-to-end production qualification
+
+Gating note: reviewed tree is not the canonical LEEWAY-INDUSTRUES-COM
+repository and has no verified deployment. Local code evidence cannot be
+counted as production acceptance. Independent qualification not performed.
+```
+
+---
+
+## 5. HONEST LIMITATIONS OF THIS REVIEW
+
+- No canonical LeeWay Standards text, R01–R25, Engineering contracts, Blackboard assignments or owning-mission records were available in this tree; "compliance" could not be assessed against them.
+- No browser-based end-to-end qualification was executed in this pass; `lint`/`build` results are from the prior turn only.
+- No production deployment, domain, GitHub Pages configuration or live site was inspected.
+- No independent Veritas or Receipt Authority service was available.
+- No tests were skipped silently; there is no E2E suite in this tree to skip.
+
+Per Mission §26, this report deliberately does **not** claim 100% LeeWay compliance. Next step is repository/deployment identity verification, followed by repair of the governance defects listed in §3, then re-qualification.
