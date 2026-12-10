@@ -346,6 +346,61 @@ async function startServer() {
     });
   });
 
+  // Website -> Master Tablet read-only adapter (Continuation 05).
+  // Actual network readback from the existing Tablet's own loopback API. No auth is implied:
+  // the Tablet's owner-session state is returned verbatim and privileged actions stay BLOCKED.
+  app.get('/api/governance/tablet/status', async (_req, res) => {
+    const base = process.env.LEEWAY_TABLET_URL || 'http://127.0.0.1:3200';
+    const observedAt = new Date().toISOString();
+    try {
+      const [healthResponse, authResponse] = await Promise.all([
+        fetch(`${base}/api/health`, { signal: AbortSignal.timeout(4000) }),
+        fetch(`${base}/api/auth/status`, { signal: AbortSignal.timeout(4000) }),
+      ]);
+      if (!healthResponse.ok || !authResponse.ok) {
+        res.status(502).json({
+          status: 'UNAVAILABLE',
+          observedAt,
+          authorization: 'UNVERIFIED',
+          error: 'Master Tablet readback failed.',
+        });
+        return;
+      }
+      const health = (await healthResponse.json()) as Record<string, unknown>;
+      const auth = (await authResponse.json()) as Record<string, unknown>;
+      recordAudit('tablet.readback', `${health.state || 'unknown'} · ${auth.state || 'unknown'}`);
+      res.json({
+        status: health.state === 'AGENT_TABLET_ONLINE' ? 'CONNECTED' : 'DEGRADED',
+        observedAt,
+        mode: 'read-only',
+        tablet: {
+          state: health.state,
+          port: health.port,
+          modelProviderBound: health.modelProviderBound,
+          searchProviderBound: health.searchProviderBound,
+          dataFabricBound: health.dataFabricBound,
+          timestamp: health.timestamp,
+        },
+        authorization: {
+          state: auth.state,
+          configured: auth.configured,
+          reason: auth.reason,
+        },
+        privilegedOperations: 'BLOCKED',
+        independentVeritas: 'UNAVAILABLE',
+        note: 'Actual read-only readback; not an authenticated command transaction.',
+      });
+    } catch (err) {
+      recordAudit('tablet.readback.failed', err instanceof Error ? err.message : 'unknown');
+      res.status(503).json({
+        status: 'UNAVAILABLE',
+        observedAt,
+        authorization: 'UNVERIFIED',
+        error: err instanceof Error ? err.message : 'Master Tablet unavailable.',
+      });
+    }
+  });
+
   // Phase 04/05: external inference dependency removed. Canonical Model Hub is not bound
   // to this deployment, so the operation is reported as UNAVAILABLE instead of being faked.
   app.post('/api/reconstruct-3d', (_req, res) => {

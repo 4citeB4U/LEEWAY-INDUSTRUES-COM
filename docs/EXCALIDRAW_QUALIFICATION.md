@@ -54,6 +54,31 @@ Master Tablet, no LeeWay Runtime Fabric grant was used, no Continuum data was bo
 was saved through a canonical authority. Excalidraw's own local persistence remains inside its static
 build and is not LeeWay Continuum custody.
 
+### Actual browser interaction (2026-12-10)
+
+A headless Chromium (existing local Playwright browser build `chromium_headless_shell-1254`, since the
+package's expected 1208 build was absent) loaded the loopback static build, selected the rectangle
+tool, drew with a real mouse drag, reloaded the page, and read localStorage back:
+
+```json
+{
+  "title": "Excalidraw Whiteboard",
+  "canvasCount": 2,
+  "createdRectangle": true,
+  "persistedAfterReload": true,
+  "storageBytes": 476,
+  "pageErrors": []
+}
+```
+
+This is **browser-local persistence only**. It proves the built application actually accepts user
+input and survives a reload; it is not Continuum custody, cross-device access or Tablet registration.
+
+Build-version provenance: no `.git` directory was created inside the source archive, so the warning
+was not "resolved" by pretending a checkout. The archive identity rests on the pinned revision,
+GitHub API metadata and the archive SHA-256 above. Owner confirmation of that provenance mechanism
+is still required.
+
 ## Rollback
 
 Remove the isolated qualification directory; stop any temporary server (already stopped). No

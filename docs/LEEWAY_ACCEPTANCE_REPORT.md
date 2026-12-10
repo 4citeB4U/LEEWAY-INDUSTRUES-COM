@@ -190,6 +190,22 @@ asserted to be caused by Node version (the controlled Node 22 and Node 24 builds
 not production installation. The "one complete website→Tablet→Continuum→Fabric transaction" remains
 blocked by the exact grants in `CREATOR_AUTHORIZATION_REPORT.md`; no simulated transaction was used.
 
+## 3E. Continuation 05 evidence (2026-12-10)
+
+| Area | Source implemented | Isolated qualification | Live integration | Independent production acceptance |
+|---|---|---|---|---|
+| Handoff reconciliation | CSS byte-level note folded into documentation commit by `git commit --amend --no-edit`; original author preserved | Bundle `git bundle verify` PASS, tip `7c1aba8…`; bundle/patch SHA-256 `afce9d55…d2c52` / `a4bf1459…13c3c` | No push/PR | NOT ATTEMPTED |
+| Master Tablet recovery | Existing repo at `leeway-tablet-src`; dev endpoint `127.0.0.1:3200` documented in README; no replacement created | `npm run install:tablet` + `.env` from `.env.example` + `npm run dev` (existing mechanisms only) | **LIVE**: `/api/health` → `AGENT_TABLET_ONLINE`, port 3200, `modelProviderBound:false`, `searchProviderBound:false`, `dataFabricBound:false`, timestamp; `/api/diagnostics/snapshot` process RSS 184,840,192 B, heap 82,147,464 B; `/api/agents` lists 5 agents | NOT ATTEMPTED |
+| Website→Tablet transaction | `GET /api/governance/tablet/status` fail-closed read-only adapter in `server.ts` | N/A | **LIVE HTTP 200**: `status: CONNECTED`, `observedAt`, actual Tablet state/timestamp, `authorization.state: OWNER_SESSION_REQUIRED`, `configured:false`, `privilegedOperations: BLOCKED`, `independentVeritas: UNAVAILABLE`. This is real readback, **not** an authenticated command transaction | NOT ATTEMPTED |
+| Real denials | N/A | N/A | **LIVE**: `/api/continuum/notepad` → `503 CONTINUUM_RUNTIME_UNAVAILABLE` (`fetch failed`); `/api/workforce/runtime-fabric` → `401 BLOCKED`, `ZITADEL_BEARER_REQUIRED`, `productionExecutionAuthorized:false`, `veritasAccepted:false`, `learningAdmitted:false` | NOT ATTEMPTED |
+| Excalidraw browser interaction | Built static app served from isolated directory | **Actual Playwright interaction**: title `Excalidraw Whiteboard`, 2 canvases, rectangle drawn by mouse drag, `createdRectangle:true`, `persistedAfterReload:true`, 476-byte browser-local state, zero page errors | No Tablet registration, no Continuum, no second client | NOT ATTEMPTED |
+| Consolidated authorization | `CREATOR_AUTHORIZATION_REPORT.md` now has 6 minimum grants with existing client identity, scope, observed denial, secure interface, Creator action and expected post-authorization operation | No raw secrets requested | Existing OIDC master-session blocker confirmed live | NOT ATTEMPTED |
+
+**Score remains 0/26.** Operational activation is still not achieved: the Tablet dev instance is a
+real service, but the website→Tablet transaction is read-only and unauthenticated, Calendar and
+Excalidraw are not installed in the Tablet, Continuum and Zitadel are unavailable/unconfigured, and
+no independent Veritas or receipt custody exists. No simulated success was substituted.
+
 ## 4. COPYABLE ACCEPTANCE REPORT
 
 ```text
