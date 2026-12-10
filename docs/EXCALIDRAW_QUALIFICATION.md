@@ -36,7 +36,26 @@ and Continuum-backed application data. None of those grants exist in this sessio
   component provides the pattern).
 - Add Excalidraw to the canonical registry only after the owning contributor approves an `appId`.
 
+## Isolated source and build qualification actually performed (2026-12-10)
+
+| Step | Command / action | Measured result |
+|---|---|---|
+| Download | `curl -sL https://codeload.github.com/excalidraw/excalidraw/tar.gz/02fbf77…` | 38,001,628 bytes; SHA-256 `2c5e2fe3a8bed7453328a908cbb99bb3bd3500a2e5f43715f854a8be83977882` |
+| Extract | `tar -xzf …` into `C:\Users\Leona\AppData\Local\Temp\opencode\excalidraw-qualification\src\` | Root `excalidraw-02fbf77…`; `LICENSE` = "MIT License / Copyright (c) 2020 Excalidraw"; `pnpm-lock.yaml` present; 12 workflow files |
+| Install | `npx -y pnpm@11.28.12 install --ignore-scripts --frozen-lockfile` | Completed in 28.6s; no repository lifecycle scripts executed with privileged credentials |
+| Build | `npx -y pnpm@11.28.12 build` | `excalidraw-app/build/` produced; PWA precache 17 entries / 2,320.16 KiB. `build-version.js` printed `fatal: not a git repository` because the tarball has no `.git`; artifacts were still produced |
+| Artifact | `index.html` 6,931 bytes; SHA-256 `4f3d866a23594f8d5c678cfe06b275fe8983b4467a8a8a81a26fff3079d4f318`; title `Excalidraw Whiteboard` | Verified |
+| Isolated execution | Temporary loopback static server on `127.0.0.1:4321` serving only the build directory, then stopped | `GET /` and `/index.html` → HTTP 200, correct title, 6,931 bytes; server stopped, port closed |
+| No Docker | Yes | pnpm/Vite static build served directly |
+| Security limitation | Dependency CVE audit, full source review, and network-egress review were **not** completed | No production admission |
+
+This is **isolated build qualification**, not production installation. Nothing was registered in the
+Master Tablet, no LeeWay Runtime Fabric grant was used, no Continuum data was bound, and no drawing
+was saved through a canonical authority. Excalidraw's own local persistence remains inside its static
+build and is not LeeWay Continuum custody.
+
 ## Rollback
 
-No production change was made. Discard this qualification document if the owner selects another
+Remove the isolated qualification directory; stop any temporary server (already stopped). No
+production change was made. Discard this qualification document if the owner selects another
 candidate.

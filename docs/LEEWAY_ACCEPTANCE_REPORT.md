@@ -163,7 +163,7 @@ service grants; see `SERVICE_CONTRACT_DISCOVERY.md` §Requested owner action.
 | Branch custody | Verified bundle + patch, `main` is ancestor, 5→6 commits, authors are local contributor identity | Bundle `git bundle verify` PASS; source secret scan 0 hits; no LICENSE in branch (canonical also none) | No push/PR — blocked on authorized contributor | NOT ATTEMPTED |
 | 30 vs 29 worlds | 30 records in `worldStore.ts`: 29 enterable worlds + 1 motherboard hub; 0 duplicates | Count script output: `TOTAL_IDS=30`, `HUB_RECORDS=1`, `NON_HUB=29`, `DUPLICATES=` | No world deleted/renamed | NOT ATTEMPTED |
 | Registry extension | `worldApplicationMap.ts` supports many-to-one via `additionalWorldIds`; 16 canonical apps preserved | 27→31 tests PASS; lint PASS | No live launch through Tablet | NOT ATTEMPTED |
-| Deployment build | Node 22 isolated via `npx -y node@22` (v22.24.0); global Node 24 untouched | `main` + Node 22 → `index-DEFRjj5I.js`; same as Node 24 build. Last 12 commits built; none produced the live filename `S3zm9DsP` | **Live JS SHA-256 `5a1011fc445b1602c5cffe5878a8bd048712416dd649d4fff5ead79727625d49` equals local `main` build JS SHA-256 exactly** (1,184,494 bytes). Live CSS same byte length but different SHA (`27ed20a0…` vs `96115c17…`) — unresolved. Both custom domain and `github.io` serve the same asset filenames. | NOT ATTEMPTED |
+| Deployment build | Node 22 isolated via `npx -y node@22` (v22.24.0); global Node 24 untouched | `main` + Node 22 → `index-DEFRjj5I.js`; same as Node 24 build. Last 12 commits built; none produced the live filename `S3zm9DsP` | **Live JS SHA-256 `5a1011fc445b1602c5cffe5878a8bd048712416dd649d4fff5ead79727625d49` equals local `main` build JS SHA-256 exactly** (1,184,494 bytes). Live CSS same byte length but different SHA (`27ed20a0…` vs `96115c17…`); Continuation 04 byte comparison found **6 differing bytes at first offset 29671**, all inside one Tailwind/lightningcss literal (`oklab(… -.00903302 -.0225958/.95)` live vs `-.00903299` local) — compiler float-formatting, not a structural change; production not altered. Both custom domain and `github.io` serve the same asset filenames. | NOT ATTEMPTED |
 | Runtime recheck | Process/command lines identified for all probed services | Health probes repeated: 8879 RUNNING, 4011 READY_PASS local-lite, 3071 PASS, 8008 transport-only, 5332 ready/provider false, 4271 404 on probed routes, 4289/8890/3217 offline | Live processes observed; no restart or bypass performed | NOT ATTEMPTED |
 | Native Calendar | `calendarApp.ts` with CRUD, day/week/month/year views, deterministic manifest, localStorage adapter | 4 new tests PASS (31 total); store isolation and invalid-input rejection verified | Not registered in Tablet; no Continuum custody | NOT ATTEMPTED |
 | Excalidraw | MIT license, pinned `02fbf77ded170d9405ca7c4b94f30c4652d8278a`, Node ≥22.13, pnpm ≥11 | Source qualification recorded in `EXCALIDRAW_QUALIFICATION.md` | **Not downloaded/built/installed** — no qualified runtime grant | NOT ATTEMPTED |
@@ -174,6 +174,21 @@ achieved is deployment artifact content identity (JS SHA-256 match); that is not
 
 Deployed-vs-local filename mismatch is recorded as an unresolved bundler-naming observation, not
 asserted to be caused by Node version (the controlled Node 22 and Node 24 builds were identical).
+
+## 3D. Continuation 04 evidence (2026-12-10)
+
+| Area | Source implemented | Isolated qualification | Live integration | Independent production acceptance |
+|---|---|---|---|---|
+| Calendar interface | `src/components/CalendarApp.tsx` uses existing `calendarApp.ts` logic; day/week/month/year, CRUD, search, recurrence expansion, time zone, reminder configuration, import/export, accessible labels, responsive layout | Branch tests now **35/35 PASS**, `tsc --noEmit` PASS; recurrence count/timezone/import tests added | Not installed in Tablet | NOT ATTEMPTED |
+| Reminder delivery | Configuration only; explicit `REMINDER_DELIVERY_STATUS = NOT_OPERATIONAL_NO_AUTHORIZED_DELIVERY_SERVICE` | Tested as data only | No delivery service | NOT ATTEMPTED |
+| Master Tablet port | Tablet README: live UI GitHub Pages, dev `http://127.0.0.1:3200`; earlier 3217 was not the documented dev endpoint | Both 3200 and 3217 answered `000` on this host; repo has Apache-2.0 `apps/agent-tablet/LICENSE` | No Tablet recovered; no replacement created | NOT ATTEMPTED |
+| Excalidraw source | Pinned `02fbf77…`, MIT, tarball 38,001,628 bytes SHA `2c5e2fe3…77882`, `pnpm-lock.yaml`, 12 workflows | `pnpm@11.28.12 install --ignore-scripts --frozen-lockfile` PASS (28.6s); `pnpm build` produced artifacts; `index.html` SHA `4f3d866a…d318`; loopback static server HTTP 200 then stopped | Not registered in Tablet; no Runtime Fabric deployment | NOT ATTEMPTED |
+| Application lifecycle/recovery | `APPLICATION_LIFECYCLE_RECOVERY.md` covers stop/restart/update/rollback/uninstall and nine recovery scenarios | Procedures prepared; no destructive test performed | No Continuum custody, no second client | NOT ATTEMPTED |
+| Licensing | `LICENSING_DECISION.md` — no license assigned to proprietary LeeWay source; third-party notices preserved (MIT/ISC/BSD-2-Clause, Excalidraw MIT, Tablet Apache-2.0) | No `LICENSE` file added to branch | Creator decision pending | NOT ATTEMPTED |
+
+**Score remains 0/26.** The Calendar interface and Excalidraw source/build are real isolated work,
+not production installation. The "one complete website→Tablet→Continuum→Fabric transaction" remains
+blocked by the exact grants in `CREATOR_AUTHORIZATION_REPORT.md`; no simulated transaction was used.
 
 ## 4. COPYABLE ACCEPTANCE REPORT
 
