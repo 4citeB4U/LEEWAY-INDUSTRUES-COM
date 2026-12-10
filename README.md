@@ -14,17 +14,19 @@ LICENSE = No license declaration is present in this repository.
 
 <div align="center">
   <img src="public/assets/leeway-watch-win-sale-creator.webp" alt="LeeWay Creator Emblem" width="220" />
-  <h1>LeeWay Sovereign Ecosystem</h1>
-  <p><strong>A browser-based, interactive 3D ecosystem for discovering LeeWay applications and their connected worlds.</strong></p>
+  <h1>LeeWay World Studio</h1>
+  <p><strong>The Website 2 interactive 3D world-building experience.</strong></p>
 </div>
 
-## What this application is
+> The default `/` route now serves LeeWay World Studio. GitHub Pages deploys the static build to the custom domain as well as the repository Pages URL. This remains a browser-side prototype; it does not imply production backend services.
+
+## Previous ecosystem experience (documentation only)
 
 LeeWay Sovereign Ecosystem is a React and Three.js experience that presents a central 3D motherboard and a collection of navigable application worlds through a Master Tablet interface. Users can explore the visual ecosystem, inspect application facilities, and use prototype workflows for ecosystem records, products, and advertising.
 
 The experience is intended to make a broad suite of LeeWay services easier to understand as one connected environment. Its value today is visual discovery and interactive prototyping; it is **not** a production marketplace, advertising network, or hosted business service.
 
-## Application imagery
+## Previous ecosystem imagery
 
 The motherboard artwork below is bundled with the app and is also available in its optional reference-image panel.
 
@@ -38,7 +40,7 @@ The Master Tablet uses the following application artwork:
 |---|---|---|
 | ![Home application icon](public/assets/tablet-icons/home.webp) | ![Model Hub application icon](public/assets/tablet-icons/model-hub.webp) | ![Content Vault application icon](public/assets/tablet-icons/content-vault.webp) |
 
-## What you can explore
+## Previously documented ecosystem capabilities
 
 - **3D Motherboard overview:** the default hero view frames the central ecosystem board with three nearby galaxies; orbiting and zooming reveal the remaining shell. The board has application domes, gateways, readable outward-facing world banners, and scene controls. Large moving markers are directory folders; small markers are PDF and image files. They follow the existing roads and are visual scene markers, not connected filesystem objects.
 - **Cosmic backdrop:** the motherboard view starts orbiting counterclockwise. Eight supplied galaxy images sit at evenly distributed points on an invisible spherical shell and spin counterclockwise at different rates and orientations. The sun and moon orbit closer to the board, slow comets travel on an intermediate shell, and four dense star clusters plus thousands of distant stars and individually twinkling stars fill the space between. The world camera widens its view so the celestial bodies can appear in the sky during exploration.
@@ -106,7 +108,7 @@ This repository currently contains a **client-side prototype**. Treat all local 
 - Sign-in and Creator shortcuts are available only in the Vite development build and create local demo sessions. Production builds reject local sign-in, discard any locally stored demo session, and deny Creator-only actions. These client-side guards are not server-validated authentication or authorization and must not be used to protect real accounts, services, or data; no ZITADEL integration is configured.
 - Browser `localStorage` and IndexedDB are not a shared or managed service. Data remains local to the browser profile and can be changed or removed by the user.
 - Watch-Win-Sale campaign intake is a local preview only. There is no active upload, campaign publishing, ad-delivery, subscription, or payment backend. Development checkout records are explicitly local demo records; production checkout is rejected and no payment or license delivery occurs.
-- No production API, remote database, hosted identity provider, or deployment pipeline is configured in this repository.
+- A GitHub Pages deployment pipeline is configured. No production API, remote database, or hosted identity provider is configured in this repository.
 - **Agent Lee local preview:** the Journey can open the existing Machine Consciousness UI on `127.0.0.1:8890`; the UI owns its runtime response and Voice Fabric routes. This owner-local iframe is not a public customer service and does not provide production identity, authorization, remote access, or privileged website operations. Public/HTTPS visitors see the connection as unavailable rather than being routed to an external AI or voice provider. Physical speaker audibility has not been independently verified.
 - Formula and device-bridge runtime integrations are not active application services in this build.
 - The proposed self-hosting / remote-hosting model and the goal of avoiding customer-owned GPU hardware have not been verified or provisioned by this application. Hosting, capacity, and support must be confirmed for any actual offer.
