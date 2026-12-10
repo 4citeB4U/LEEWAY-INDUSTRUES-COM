@@ -19,7 +19,6 @@ import {
   AnimatedLightformEntity,
   createMovingFileAsset,
   createSyntheticLightformGroup,
-  createWorldVehicle,
   disposeGroupResources,
 } from './entityBuilder';
 import { createApplicationLandmark } from './applicationLandmarks';
@@ -1194,7 +1193,7 @@ export function createIndependentWorld(
     });
   }
 
-  interface WorldVehicleRoute {
+  interface WorldDataCarrierRoute {
     mesh: THREE.Group;
     fromNode: number;
     toNode: number;
@@ -1202,21 +1201,26 @@ export function createIndependentWorld(
     t: number;
     speed: number;
   }
-  const vehicles: WorldVehicleRoute[] = [];
+  const dataCarriers: WorldDataCarrierRoute[] = [];
   for (let i = 0; i < 4; i++) {
     const startNode = worldRoadNodes[(i * 8 + 1) % worldRoadNodes.length];
     const toNode = pickWorldNextNode(startNode.id, -1);
-    const vehicle = createWorldVehicle(
+    const carrier = createMovingFileAsset(
+      'small',
       [visualIdentity.buildingRoof, visualIdentity.accentColor, visualIdentity.conduitColor, 0xf8fafc][i],
+      0xfef08a,
+      2.8,
+      i % 2 === 0 ? 'pdf' : 'image',
     );
-    vehicle.position.set(
+    carrier.name = `Digital ${i % 2 === 0 ? 'PDF' : 'image'} data carrier ${i + 1}`;
+    carrier.position.set(
       startNode.x,
       terrainHeightAt(startNode.x, startNode.z, world.terrainConfig),
       startNode.z,
     );
-    group.add(vehicle);
-    vehicles.push({
-      mesh: vehicle,
+    group.add(carrier);
+    dataCarriers.push({
+      mesh: carrier,
       fromNode: startNode.id,
       toNode,
       previousNode: -1,
@@ -1341,7 +1345,7 @@ export function createIndependentWorld(
         landmark.rotation.y += delta * 0.12;
       }
 
-      // 1. Folder, file, and car markers travel between spaced street intersections.
+      // 1. File and folder carriers travel between digital transit intersections.
       for (const v of movingFileAssets) {
         const a = worldRoadNodes[v.fromNode];
         const b = worldRoadNodes[v.toNode];
@@ -1366,24 +1370,24 @@ export function createIndependentWorld(
         v.mesh.rotation.y = yaw;
       }
 
-      for (const vehicle of vehicles) {
-        const from = worldRoadNodes[vehicle.fromNode];
-        const to = worldRoadNodes[vehicle.toNode];
+      for (const carrier of dataCarriers) {
+        const from = worldRoadNodes[carrier.fromNode];
+        const to = worldRoadNodes[carrier.toNode];
         const distance = Math.max(1, Math.hypot(to.x - from.x, to.z - from.z));
-        vehicle.t += (delta * vehicle.speed) / distance;
-        if (vehicle.t >= 1) {
-          vehicle.t -= 1;
-          vehicle.previousNode = vehicle.fromNode;
-          vehicle.fromNode = vehicle.toNode;
-          vehicle.toNode = pickWorldNextNode(vehicle.fromNode, vehicle.previousNode);
+        carrier.t += (delta * carrier.speed) / distance;
+        if (carrier.t >= 1) {
+          carrier.t -= 1;
+          carrier.previousNode = carrier.fromNode;
+          carrier.fromNode = carrier.toNode;
+          carrier.toNode = pickWorldNextNode(carrier.fromNode, carrier.previousNode);
         }
 
-        const a = worldRoadNodes[vehicle.fromNode];
-        const b = worldRoadNodes[vehicle.toNode];
-        const x = a.x + (b.x - a.x) * vehicle.t;
-        const z = a.z + (b.z - a.z) * vehicle.t;
-        vehicle.mesh.position.set(x, terrainHeightAt(x, z, world.terrainConfig), z);
-        vehicle.mesh.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+        const a = worldRoadNodes[carrier.fromNode];
+        const b = worldRoadNodes[carrier.toNode];
+        const x = a.x + (b.x - a.x) * carrier.t;
+        const z = a.z + (b.z - a.z) * carrier.t;
+        carrier.mesh.position.set(x, terrainHeightAt(x, z, world.terrainConfig), z);
+        carrier.mesh.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
       }
 
       // 2. Agent Lee Color-Shifting Sphere Patrol + Worker Lightform Duty <-> Task Dispatch Cycle
@@ -1510,7 +1514,7 @@ export function createIndependentWorld(
       for (const asset of movingFileAssets) disposeGroupResources(asset.mesh);
       for (const landmark of animatedLandmarks) disposeGroupResources(landmark);
       for (const ent of animatedEntities) disposeGroupResources(ent.group);
-      for (const vehicle of vehicles) disposeGroupResources(vehicle.mesh);
+      for (const carrier of dataCarriers) disposeGroupResources(carrier.mesh);
     },
   };
 }

@@ -18,6 +18,7 @@ import {
   SovereignEcosystemStore,
   reconcilePersistedAppRecords,
 } from '../src/ecosystem/sovereignStore';
+import { LEEWAY_ASSET_VERSION } from '../src/world/assetCatalog';
 import { createStorageResourceSnapshot } from '../src/ecosystem/storageResourceAccounting';
 import { computeGatewayCoordinates } from '../src/ecosystem/worldEngine';
 import * as THREE from 'three';
@@ -36,6 +37,70 @@ import {
   resolveObstacleCollision,
   terrainHeightAt,
 } from '../src/world/navigationPhysics';
+
+test('placed world objects and draft revisions reload from browser storage', async () => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousBroadcastChannel = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
+  const storage = new Map<string, string>();
+  const localStorage = {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  };
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage },
+  });
+  Object.defineProperty(globalThis, 'BroadcastChannel', {
+    configurable: true,
+    value: undefined,
+  });
+
+  try {
+    const worldId = 'world-test-device-draft';
+    const instance = {
+      instanceId: 'test-asset-instance',
+      worldId,
+      assetId: 'architecture.house',
+      assetVersion: LEEWAY_ASSET_VERSION,
+      displayName: 'Saved house',
+      parentInstanceId: null,
+      position: { x: 1, y: 0, z: -2 },
+      rotation: { x: 0, y: 45, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+      variation: null,
+      materialOverrides: { tint: '#42c7b5' },
+      interactionConfiguration: null,
+      createdAt: '2026-12-10T00:00:00.000Z',
+      updatedAt: '2026-12-10T00:00:00.000Z',
+    } as const;
+    const firstStore = new SovereignEcosystemStore(true, false);
+    firstStore.saveWorldAssetInstance(instance);
+    assert.equal(firstStore.saveWorldDraft(worldId).revision, 1);
+
+    const reloadedStore = new SovereignEcosystemStore(true, false);
+    assert.deepEqual(reloadedStore.getWorldAssetInstances(worldId), [instance]);
+    assert.equal(reloadedStore.getSnapshot().worldDrafts[worldId].revision, 1);
+    assert.equal(reloadedStore.saveWorldDraft(worldId).revision, 2);
+
+    localStorage.setItem = () => {
+      throw new Error('quota exceeded');
+    };
+    assert.throws(
+      () => reloadedStore.saveWorldAssetInstance({ ...instance, instanceId: 'quota-failure-instance' }),
+      /Could not save this world object to browser storage/,
+    );
+    assert.deepEqual(reloadedStore.getWorldAssetInstances(worldId), [instance]);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (previousBroadcastChannel) {
+      Object.defineProperty(globalThis, 'BroadcastChannel', previousBroadcastChannel);
+    } else {
+      Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+    }
+  }
+});
 
 test('storage resource accounting keeps physical, browser and remote domains separate', () => {
   const snapshot = createStorageResourceSnapshot({

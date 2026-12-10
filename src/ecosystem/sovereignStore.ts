@@ -14,6 +14,8 @@ import {
   measureBrowserStorage,
   StorageResourceSnapshot,
 } from './storageResourceAccounting';
+import { LEEWAY_ASSET_SPECS, LEEWAY_ASSET_VERSION } from '../world/assetCatalog';
+import type { WorldAssetInstanceRecord, WorldAssetVector3 } from '../world/assetCatalog';
 
 export interface UserSession {
   userId: string;
@@ -133,7 +135,103 @@ export interface SovereignStateSnapshot {
   cart: Record<string, number>;
   orders: MarketplaceOrder[];
   recoveryLocations: Record<string, WorldRecoveryPoint>;
+  worldAssetInstances: WorldAssetInstanceRecord[];
+  worldDrafts: Record<string, { revision: number; savedAt: string }>;
   storageResources: StorageResourceSnapshot;
+}
+
+const LEEWAY_ASSET_IDS = new Set<string>(LEEWAY_ASSET_SPECS.map((asset) => asset.id));
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isWorldAssetVector(value: unknown, positive = false): value is WorldAssetVector3 {
+  if (!isRecord(value)) return false;
+  const coordinates = [value.x, value.y, value.z];
+  return coordinates.every(
+    (coordinate) =>
+      typeof coordinate === 'number' &&
+      Number.isFinite(coordinate) &&
+      (!positive || (coordinate >= 0.01 && coordinate <= 20)),
+  );
+}
+
+function isWorldAssetInstanceRecord(value: unknown): value is WorldAssetInstanceRecord {
+  if (!isRecord(value)) return false;
+  if (
+    typeof value.instanceId !== 'string' ||
+    !value.instanceId ||
+    typeof value.worldId !== 'string' ||
+    !value.worldId ||
+    typeof value.assetId !== 'string' ||
+    !LEEWAY_ASSET_IDS.has(value.assetId) ||
+    value.assetVersion !== LEEWAY_ASSET_VERSION ||
+    typeof value.displayName !== 'string' ||
+    value.parentInstanceId !== null ||
+    !isWorldAssetVector(value.position) ||
+    !isWorldAssetVector(value.rotation) ||
+    !isWorldAssetVector(value.scale, true) ||
+    value.interactionConfiguration !== null ||
+    typeof value.createdAt !== 'string' ||
+    typeof value.updatedAt !== 'string'
+  ) {
+    return false;
+  }
+  if (
+    value.variation !== null &&
+    (!isRecord(value.variation) ||
+      value.assetId !== 'architecture.office-tower' ||
+      typeof value.variation.floors !== 'number' ||
+      !Number.isInteger(value.variation.floors) ||
+      value.variation.floors < 1 ||
+      value.variation.floors > 12)
+  ) {
+    return false;
+  }
+  return (
+    value.materialOverrides === null ||
+    (isRecord(value.materialOverrides) &&
+      typeof value.materialOverrides.tint === 'string' &&
+      /^#[\da-f]{6}$/i.test(value.materialOverrides.tint))
+  );
+}
+
+function reconcileWorldAssetInstances(value: unknown): WorldAssetInstanceRecord[] {
+  if (!Array.isArray(value)) return [];
+  const records: WorldAssetInstanceRecord[] = [];
+  const seen = new Set<string>();
+  let rejected = 0;
+  for (const item of value) {
+    if (!isWorldAssetInstanceRecord(item) || seen.has(item.instanceId)) {
+      rejected += 1;
+      continue;
+    }
+    seen.add(item.instanceId);
+    records.push(item);
+  }
+  if (rejected > 0) {
+    console.error(`Ignored ${rejected} invalid or duplicate saved world asset record(s).`);
+  }
+  return records;
+}
+
+function reconcileWorldDrafts(value: unknown): Record<string, { revision: number; savedAt: string }> {
+  if (!isRecord(value)) return {};
+  const drafts: Record<string, { revision: number; savedAt: string }> = {};
+  for (const [worldId, candidate] of Object.entries(value)) {
+    if (
+      worldId &&
+      isRecord(candidate) &&
+      typeof candidate.revision === 'number' &&
+      Number.isInteger(candidate.revision) &&
+      candidate.revision >= 1 &&
+      typeof candidate.savedAt === 'string'
+    ) {
+      drafts[worldId] = { revision: candidate.revision, savedAt: candidate.savedAt };
+    }
+  }
+  return drafts;
 }
 
 export const CREATOR_PASSKEY = 'LEEWAY-CREATOR';
@@ -315,6 +413,8 @@ function createDefaultState(): SovereignStateSnapshot {
     cart: {},
     orders: [],
     recoveryLocations: {},
+    worldAssetInstances: [],
+    worldDrafts: {},
     storageResources: createStorageResourceSnapshot(null, now),
   };
 }
@@ -374,6 +474,14 @@ export class SovereignEcosystemStore {
           this.state = {
             ...incoming,
             session: this.allowDemoAuth ? incoming.session : null,
+            worldAssetInstances:
+              incoming.worldAssetInstances === undefined
+                ? this.state.worldAssetInstances
+                : reconcileWorldAssetInstances(incoming.worldAssetInstances),
+            worldDrafts:
+              incoming.worldDrafts === undefined
+                ? this.state.worldDrafts
+                : reconcileWorldDrafts(incoming.worldDrafts),
           };
           this.cachedWorlds = null;
           this.notify();
@@ -403,6 +511,8 @@ export class SovereignEcosystemStore {
         ...def,
         ...parsed,
         storageResources: def.storageResources,
+        worldAssetInstances: reconcileWorldAssetInstances(parsed.worldAssetInstances),
+        worldDrafts: reconcileWorldDrafts(parsed.worldDrafts),
         apps: reconcilePersistedAppRecords(storedApps),
         lightforms: storedLightforms.map((lightform) => ({
           ...lightform,
@@ -453,6 +563,28 @@ export class SovereignEcosystemStore {
         this.channel.postMessage(this.state);
       } catch {
         // Ignore channel errors
+      }
+    }
+    this.notify();
+  }
+
+  private commitWorldState(nextState: SovereignStateSnapshot, errorMessage: string): void {
+    if (this.enablePersistence) {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage) {
+          throw new Error('Browser local storage is unavailable.');
+        }
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+      } catch (error) {
+        throw new Error(errorMessage, { cause: error });
+      }
+    }
+    this.state = nextState;
+    if (this.channel) {
+      try {
+        this.channel.postMessage(this.state);
+      } catch (error) {
+        console.error('Unable to broadcast the saved world draft to another tab.', error);
       }
     }
     this.notify();
@@ -940,6 +1072,52 @@ export class SovereignEcosystemStore {
 
   getRecoveryLocation(world: WorldDefinition): WorldRecoveryPoint {
     return this.state.recoveryLocations[world.worldId] ?? world.entranceLocation;
+  }
+
+  getWorldAssetInstances(worldId: string): WorldAssetInstanceRecord[] {
+    return this.state.worldAssetInstances.filter((instance) => instance.worldId === worldId);
+  }
+
+  saveWorldAssetInstance(instance: WorldAssetInstanceRecord): void {
+    if (!isWorldAssetInstanceRecord(instance)) {
+      throw new Error('Cannot save an invalid world asset instance.');
+    }
+    const instances = [
+      ...this.state.worldAssetInstances.filter((saved) => saved.instanceId !== instance.instanceId),
+      instance,
+    ];
+    this.commitWorldState(
+      { ...this.state, worldAssetInstances: instances },
+      'Could not save this world object to browser storage.',
+    );
+  }
+
+  removeWorldAssetInstance(instanceId: string): WorldAssetInstanceRecord | null {
+    const instance = this.state.worldAssetInstances.find((saved) => saved.instanceId === instanceId);
+    if (!instance) return null;
+    this.commitWorldState(
+      {
+        ...this.state,
+        worldAssetInstances: this.state.worldAssetInstances.filter(
+          (saved) => saved.instanceId !== instanceId,
+        ),
+      },
+      'Could not remove this world object from browser storage.',
+    );
+    return instance;
+  }
+
+  saveWorldDraft(worldId: string): { revision: number; savedAt: string } {
+    if (!worldId) throw new Error('A world is required before saving a draft.');
+    const draft = {
+      revision: (this.state.worldDrafts[worldId]?.revision ?? 0) + 1,
+      savedAt: new Date().toISOString(),
+    };
+    this.commitWorldState(
+      { ...this.state, worldDrafts: { ...this.state.worldDrafts, [worldId]: draft } },
+      'Could not save the world draft to browser storage.',
+    );
+    return draft;
   }
 }
 

@@ -541,13 +541,34 @@ export function createMotherboard(
 
   // 2. Central CPU Socket with Enlarged Authentic LeeWay Logo Seal
   const cpuGroup = new THREE.Group();
-  const cpuBaseGeo = new THREE.CylinderGeometry(4.1, 4.1, 0.52, 6);
-  cpuBaseGeo.rotateY(Math.PI / 6);
+  const cpuBaseGeo = new THREE.BoxGeometry(7.8, 0.62, 7.8);
   const cpuBase = new THREE.Mesh(cpuBaseGeo, siliconMat);
   cpuBase.position.set(0, 0.62, 0);
   cpuBase.castShadow = true;
   cpuGroup.add(cpuBase);
   registerClickable(cpuBase, 'central-cpu');
+
+  // Machined processor lid: graphite, gold, and a layered inlaid center.
+  const cpuLidGeo = new THREE.BoxGeometry(7.18, 0.12, 7.18);
+  const cpuLid = new THREE.Mesh(cpuLidGeo, darkTitaniumMat);
+  cpuLid.position.set(0, 1.04, 0);
+  cpuLid.castShadow = true;
+  cpuGroup.add(cpuLid);
+  registerClickable(cpuLid, 'central-cpu');
+
+  for (const side of [-1, 1]) {
+    for (let pin = -3; pin <= 3; pin++) {
+      const pinGeo = new THREE.BoxGeometry(0.22, 0.16, 0.62);
+      const xPin = new THREE.Mesh(pinGeo, goldMat);
+      xPin.position.set(pin * 0.82, 0.24, side * 4.18);
+      cpuGroup.add(xPin);
+      const zPin = new THREE.Mesh(pinGeo, goldMat);
+      zPin.position.set(side * 4.18, 0.24, pin * 0.82);
+      zPin.rotation.y = Math.PI / 2;
+      cpuGroup.add(zPin);
+      geometries.push(pinGeo);
+    }
+  }
 
   const frameOuter = new THREE.Shape();
   const frameHole = new THREE.Path();

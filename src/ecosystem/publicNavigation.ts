@@ -20,7 +20,8 @@ export type PublicGuideAction =
   | 'marketplace'
   | 'employment'
   | 'knowledge'
-  | 'pricing';
+  | 'pricing'
+  | 'world-gallery';
 
 export type PublicGuideStatus =
   | 'Preview available'
@@ -41,6 +42,21 @@ export interface PublicGuideSection {
 }
 
 export const PUBLIC_GUIDE_SECTIONS: PublicGuideSection[] = [
+  {
+    id: 'world-gallery',
+    group: 'Explore',
+    label: 'World Design Gallery',
+    title: 'World design gallery',
+    status: 'Preview available',
+    summary:
+      'Browse the local LeeWay visual references alongside the sixteen registered application worlds.',
+    facts: [
+      'The artwork is a Creator-review reference library, not evidence that a rendered asset or provider export exists.',
+      'Each world keeps a distinct architectural identity while preserving the emerald, gold, graphite and titanium visual language.',
+    ],
+    action: 'world-gallery',
+    actionLabel: 'Open world visual gallery',
+  },
   {
     id: 'explore',
     group: 'Explore',

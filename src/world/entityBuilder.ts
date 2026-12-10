@@ -77,7 +77,8 @@ export function createSyntheticLightformGroup(
     roughness: isAgentLee ? 0.08 : 0.14,
     metalness: isAgentLee ? 0.2 : 0.35,
     transparent: true,
-    opacity: 0.94,
+    opacity: 0.34,
+    depthWrite: false,
   });
 
   const innerCoreMat = new THREE.MeshBasicMaterial({
@@ -418,53 +419,6 @@ export function createMovingFileAsset(
   }
 
   return g;
-}
-
-export function createWorldVehicle(color: number): THREE.Group {
-  const vehicle = new THREE.Group();
-  vehicle.name = 'World road vehicle';
-  vehicle.userData.assetKind = 'vehicle';
-
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.45 });
-  const cabinMat = new THREE.MeshStandardMaterial({
-    color: 0x9bdcf5,
-    roughness: 0.18,
-    metalness: 0.2,
-    transparent: true,
-    opacity: 0.72,
-  });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.62, 3.2), bodyMat);
-  body.name = 'vehicle-chassis';
-  body.position.y = 0.68;
-  vehicle.add(body);
-
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.68, 1.55), cabinMat);
-  cabin.name = 'vehicle-cabin';
-  cabin.position.set(0, 1.28, -0.15);
-  vehicle.add(cabin);
-
-  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
-  for (const x of [-0.82, 0.82]) {
-    for (const z of [-1.0, 1.0]) {
-      const wheel = new THREE.Mesh(wheelGeo, tireMat);
-      wheel.name = 'vehicle-wheel';
-      wheel.position.set(x, 0.34, z);
-      vehicle.add(wheel);
-    }
-  }
-
-  const lampGeo = new THREE.BoxGeometry(0.24, 0.12, 0.08);
-  for (const x of [-0.48, 0.48]) {
-    const lamp = new THREE.Mesh(lampGeo, lampMat);
-    lamp.name = 'vehicle-headlight';
-    lamp.position.set(x, 0.76, 1.62);
-    vehicle.add(lamp);
-  }
-
-  return vehicle;
 }
 
 export function disposeGroupResources(root: THREE.Object3D): void {

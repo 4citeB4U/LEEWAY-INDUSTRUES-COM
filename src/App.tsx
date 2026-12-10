@@ -20,6 +20,8 @@ import { ExplainModal } from './components/ExplainModal';
 import { JourneyOverlay } from './components/JourneyOverlay';
 import { PricingNudge } from './components/PricingNudge';
 import { PublicNavigationPanel } from './components/PublicNavigationPanel';
+import { WorldVisualGallery } from './components/WorldVisualGallery';
+import { WorldAssetLibrary } from './components/WorldAssetLibrary';
 import { WorkstationModal } from './components/WorkstationModal';
 import { WidgetWindow, WidgetWindowMessage } from './components/WidgetWindow';
 import { WorldFacilityPanel } from './components/WorldFacilityPanel';
@@ -35,6 +37,11 @@ import { SovereignStateSnapshot, sovereignStore } from './ecosystem/sovereignSto
 import { WorldDefinition } from './ecosystem/worldEngine';
 import { ComponentSpec } from './world/componentSpecs';
 import { WorldFacilityHit } from './world/independentWorldBuilder';
+import {
+  LeeWayAssetId,
+  WorldAssetInstanceRecord,
+  WorldAssetPlacementOptions,
+} from './world/assetCatalog';
 import { PublicGuideAction } from './ecosystem/publicNavigation';
 import {
   CameraPresetId,
@@ -90,8 +97,8 @@ export default function App() {
   );
   const [publicPreview, setPublicPreview] = useState(() => !sovereignStore.getSnapshot().session);
   const [entryGateOpen, setEntryGateOpen] = useState(false);
-  const [journeyOpen, setJourneyOpen] = useState(() => !sovereignStore.getSnapshot().session);
-  const [journeyPlaying, setJourneyPlaying] = useState(() => !sovereignStore.getSnapshot().session);
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  const [journeyPlaying, setJourneyPlaying] = useState(false);
   const [journeyIndex, setJourneyIndex] = useState(0);
   const [journeyPanel, setJourneyPanel] = useState<'story' | 'pricing' | 'onboarding'>('story');
   const [collapsed, setCollapsed] = useState(true);
@@ -110,6 +117,8 @@ export default function App() {
   const [modalLightform, setModalLightform] = useState<SyntheticLightform | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
   const [publicNavigationOpen, setPublicNavigationOpen] = useState(false);
+  const [worldGalleryOpen, setWorldGalleryOpen] = useState(false);
+  const [assetLibraryOpen, setAssetLibraryOpen] = useState(false);
   const [widgetWindow, setWidgetWindow] = useState<WidgetWindowState | null>(null);
 
   const [selectedFacility, setSelectedFacility] = useState<WorldFacilityHit | null>(null);
@@ -120,6 +129,9 @@ export default function App() {
   const journeyChapters = useMemo(() => buildJourneyChapters(CANONICAL_TABLET_APPS), []);
   const activeWorlds = useMemo(() => sovereignStore.getWorlds(false), [snapshot]);
   const allWorlds = useMemo(() => sovereignStore.getWorlds(true), [snapshot]);
+  const placedWorldInstances = activeWorld
+    ? snapshot.worldAssetInstances.filter((instance) => instance.worldId === activeWorld.worldId)
+    : [];
   const isCreator = snapshot.session?.role === 'creator';
   const agentTabletUrl = resolveLocalAgentTabletUrl(
     window.location.hostname,
@@ -164,6 +176,8 @@ export default function App() {
         onEnterWorld: (world) => {
           setActiveWorld(world);
           if (world) {
+            const instances = sovereignStore.getWorldAssetInstances(world.worldId);
+            controllerRef.current?.loadWorldAssetInstances(instances);
             handleOpenWorldWidget(world);
           } else {
             setIsFlying(false);
@@ -303,6 +317,79 @@ export default function App() {
     setSelectedComponent(null);
     const recoveryPt = sovereignStore.getRecoveryLocation(world);
     controllerRef.current?.enterWorld(world, recoveryPt);
+  };
+
+  const handlePlaceWorldAsset = (
+    assetId: LeeWayAssetId,
+    rotationDegrees: number,
+    options?: WorldAssetPlacementOptions,
+  ): WorldAssetInstanceRecord | null => {
+    const instance = controllerRef.current?.placeAsset(assetId, rotationDegrees, options) ?? null;
+    if (!instance) return null;
+    try {
+      sovereignStore.saveWorldAssetInstance(instance);
+      return instance;
+    } catch (error) {
+      controllerRef.current?.removeWorldAssetInstance(instance.instanceId);
+      throw error;
+    }
+  };
+
+  const handleUpdateWorldAsset = (instance: WorldAssetInstanceRecord): WorldAssetInstanceRecord | null => {
+    const previous = sovereignStore
+      .getWorldAssetInstances(instance.worldId)
+      .find((saved) => saved.instanceId === instance.instanceId);
+    const updated = controllerRef.current?.updateWorldAssetInstance(instance) ?? null;
+    if (!updated) return null;
+    try {
+      sovereignStore.saveWorldAssetInstance(updated);
+      return updated;
+    } catch (error) {
+      if (previous) controllerRef.current?.updateWorldAssetInstance(previous);
+      throw error;
+    }
+  };
+
+  const handleRemoveWorldAsset = (instanceId: string): WorldAssetInstanceRecord | null => {
+    const instance = sovereignStore
+      .getSnapshot()
+      .worldAssetInstances.find((saved) => saved.instanceId === instanceId);
+    if (!instance) return null;
+    const removed = controllerRef.current?.removeWorldAssetInstance(instanceId) ?? null;
+    if (!removed) return null;
+    try {
+      sovereignStore.removeWorldAssetInstance(instanceId);
+      return removed;
+    } catch (error) {
+      controllerRef.current?.addWorldAssetInstance(instance);
+      throw error;
+    }
+  };
+
+  const handleRestoreWorldAsset = (instance: WorldAssetInstanceRecord): WorldAssetInstanceRecord | null => {
+    const existing = sovereignStore
+      .getWorldAssetInstances(instance.worldId)
+      .find((saved) => saved.instanceId === instance.instanceId);
+    try {
+      if (existing) {
+        const updated = controllerRef.current?.updateWorldAssetInstance(instance) ?? null;
+        if (!updated) return null;
+        sovereignStore.saveWorldAssetInstance(updated);
+        return updated;
+      }
+      if (!controllerRef.current?.addWorldAssetInstance(instance)) return null;
+      sovereignStore.saveWorldAssetInstance(instance);
+      return instance;
+    } catch (error) {
+      if (existing) controllerRef.current?.updateWorldAssetInstance(existing);
+      else controllerRef.current?.removeWorldAssetInstance(instance.instanceId);
+      throw error;
+    }
+  };
+
+  const handleSaveWorldDraft = (): { revision: number; savedAt: string } => {
+    if (!activeWorld) throw new Error('Enter a world before saving its draft.');
+    return sovereignStore.saveWorldDraft(activeWorld.worldId);
   };
 
   const handleExitWorld = () => {
@@ -501,6 +588,9 @@ export default function App() {
 
   const handlePublicNavigation = (action: PublicGuideAction) => {
     switch (action) {
+      case 'world-gallery':
+        setWorldGalleryOpen(true);
+        break;
       case 'explore':
         handleExitWorld();
         handleSelectCamera('hero');
@@ -563,6 +653,31 @@ export default function App() {
           onNavigate={handlePublicNavigation}
         />
       )}
+
+      <WorldVisualGallery
+        open={worldGalleryOpen}
+        worlds={allWorlds}
+        onClose={() => setWorldGalleryOpen(false)}
+        onOpenAssetLibrary={() => {
+          setWorldGalleryOpen(false);
+          setAssetLibraryOpen(true);
+        }}
+      />
+
+      <WorldAssetLibrary
+        open={assetLibraryOpen}
+        activeWorldName={activeWorld?.worldDesignation}
+        worlds={activeWorlds}
+        placedInstances={placedWorldInstances}
+        draft={activeWorld ? snapshot.worldDrafts[activeWorld.worldId] : undefined}
+        onClose={() => setAssetLibraryOpen(false)}
+        onEnterWorld={handleEnterWorld}
+        onPlace={handlePlaceWorldAsset}
+        onUpdate={handleUpdateWorldAsset}
+        onRemove={handleRemoveWorldAsset}
+        onRestore={handleRestoreWorldAsset}
+        onSave={handleSaveWorldDraft}
+      />
 
       {activeWorld && !entryGateOpen && !widgetWindow && (
         <button
@@ -678,27 +793,42 @@ export default function App() {
       {/* Optional Reference Circuit Image Compare Card */}
       {showReference && !collapsed && (
         <aside
-          className="fixed bottom-44 left-5 z-20 w-60 overflow-hidden rounded-xl border border-white/15 bg-[#080e14]/95 shadow-2xl"
-          aria-label="Original motherboard reference image"
+          className="fixed bottom-44 left-5 z-20 w-[min(720px,calc(100vw-2.5rem))] overflow-hidden rounded-2xl border border-amber-300/25 bg-[#080e14]/95 shadow-2xl"
+          aria-label="LeeWay local world visual reference board"
         >
           <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5">
-            <span className="text-xs font-medium text-slate-200">Reference Image</span>
+            <div>
+              <span className="text-xs font-semibold text-slate-100">LeeWay visual reference board</span>
+              <span className="ml-2 text-[10px] text-amber-200/80">Local concept reference · not a rendered scene</span>
+            </div>
             <button
               type="button"
               onClick={() => setShowReference(false)}
-              aria-label="Close reference image"
+              aria-label="Close visual reference board"
               className="rounded p-1 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="p-2">
-            <img
-              src="./assets/aistudio/image_6deeb86f.png"
-              alt="Original circuit board artwork used as reference"
-              referrerPolicy="no-referrer"
-              className="h-auto w-full rounded-lg object-cover"
-            />
+          <div className="grid max-h-[44vh] grid-cols-1 gap-2 overflow-y-auto p-2 sm:grid-cols-3">
+            {[
+              ['./assets/leeeway-motherboard-reference.webp', 'Motherboard scale', 'Emerald substrate · gold traces · processor citadel'],
+              ['./assets/leeeway-cpu-reference.webp', 'CPU detail', 'Authentic emblem · package layers · gold contacts'],
+              ['./assets/leeway-light-beings-reference.png', 'Digital Light Beings', 'Hollow · faceless · flowing luminous filaments'],
+            ].map(([src, title, detail]) => (
+              <figure key={src} className="overflow-hidden rounded-xl border border-white/10 bg-black/20">
+                <img
+                  src={src}
+                  alt={title}
+                  referrerPolicy="no-referrer"
+                  className="aspect-[4/3] w-full object-cover"
+                />
+                <figcaption className="p-2.5">
+                  <div className="text-[11px] font-bold text-slate-100">{title}</div>
+                  <div className="mt-1 text-[9px] leading-relaxed text-slate-400">{detail}</div>
+                </figcaption>
+              </figure>
+            ))}
           </div>
         </aside>
       )}

@@ -24,6 +24,16 @@ import { WorldDefinition, WorldRecoveryPoint } from '../ecosystem/worldEngine';
 import { createCosmicBackdrop, shouldRotateCosmicLayers } from '../voxel/cosmicBackdrop';
 import { ComponentSpec } from './componentSpecs';
 import {
+  createLeeWayAssetInstance,
+  createLeeWayCatalogAsset,
+  LEEWAY_ASSET_SPECS,
+  LEEWAY_ASSET_VERSION,
+  LeeWayAssetId,
+  WorldAssetInstanceRecord,
+  WorldAssetPlacementOptions,
+} from './assetCatalog';
+import { disposeGroupResources } from './entityBuilder';
+import {
   IndependentWorldHandle,
   WorldFacilityHit,
   createIndependentWorld,
@@ -69,6 +79,18 @@ export interface UniverseSceneController {
   setPulseEnabled: (enabled: boolean) => void;
   setGlowIntensity: (high: boolean) => void;
   setAutoRotate: (enabled: boolean) => void;
+  placeAsset: (
+    assetId: LeeWayAssetId,
+    rotationDegrees: number,
+    options?: WorldAssetPlacementOptions,
+  ) => WorldAssetInstanceRecord | null;
+  addWorldAssetInstance: (instance: WorldAssetInstanceRecord) => boolean;
+  loadWorldAssetInstances: (instances: WorldAssetInstanceRecord[]) => void;
+  updateWorldAssetInstance: (
+    instance: WorldAssetInstanceRecord,
+  ) => WorldAssetInstanceRecord | null;
+  removeWorldAssetInstance: (instanceId: string) => WorldAssetInstanceRecord | null;
+  undoLastPlacedAsset: () => WorldAssetInstanceRecord | null;
   captureSnapshot: () => string | null;
   dispose: () => void;
 }
@@ -270,10 +292,11 @@ export function createUniverseScene(
   let isFlying = false;
   const playerPos = new THREE.Vector3(0, 2.2, 36);
   let lastSavedRecoveryTime = 0;
+  const placedAssets: Array<{ group: THREE.Group; record: WorldAssetInstanceRecord }> = [];
 
   let targetExplode = 0;
   let currentExplode = 0;
-  let autoRotate = true;
+  let autoRotate = false;
   let isTransitioningCamera = false;
   let frameId = 0;
   let disposed = false;
@@ -290,10 +313,19 @@ export function createUniverseScene(
     });
   };
 
+  const clearPlacedAssets = () => {
+    for (const placed of placedAssets) {
+      placed.group.parent?.remove(placed.group);
+      disposeGroupResources(placed.group);
+    }
+    placedAssets.length = 0;
+  };
+
   const unmountActiveWorld = () => {
     if (activeWorld) {
       persistRecoveryNow();
     }
+    clearPlacedAssets();
     if (activeWorldHandle) {
       scene.remove(activeWorldHandle.group);
       activeWorldHandle.dispose();
@@ -342,6 +374,7 @@ export function createUniverseScene(
     // Tear down any previous independent world scene cleanly
     if (activeWorldHandle) {
       if (activeWorld) persistRecoveryNow();
+      clearPlacedAssets();
       scene.remove(activeWorldHandle.group);
       activeWorldHandle.dispose();
       activeWorldHandle = null;
@@ -788,7 +821,8 @@ export function createUniverseScene(
     }
 
     const cameraDistance = camera.position.distanceTo(controls.target);
-    const rotateDistantLayers = shouldRotateCosmicLayers(cameraDistance, activeWorld !== null);
+    const rotateDistantLayers =
+      autoRotate && shouldRotateCosmicLayers(cameraDistance, activeWorld !== null);
     cosmic.update(delta, elapsed, rotateDistantLayers);
     keyLight.position.copy(cosmic.sunWorldPos).multiplyScalar(0.65);
     keyLight.position.y = Math.max(28, keyLight.position.y);
@@ -906,6 +940,8 @@ export function createUniverseScene(
           z: playerPos.z,
           yaw: explorerGroup.rotation.y,
         };
+        const savedPlacements = placedAssets.map((placed) => placed.record);
+        clearPlacedAssets();
         if (activeWorldHandle) {
           scene.remove(activeWorldHandle.group);
           activeWorldHandle.dispose();
@@ -918,6 +954,11 @@ export function createUniverseScene(
           isSoftwareGl,
         );
         scene.add(activeWorldHandle.group);
+        for (const saved of savedPlacements) {
+          const group = createLeeWayAssetInstance(saved);
+          activeWorldHandle.group.add(group);
+          placedAssets.push({ group, record: saved });
+        }
         void curPt;
       }
     },
@@ -954,6 +995,152 @@ export function createUniverseScene(
       autoRotate = enabled;
     },
 
+    placeAsset(assetId, rotationDegrees, options = {}) {
+      if (!activeWorld || !activeWorldHandle) return null;
+
+      const variation = options.variation ?? null;
+      const materialOverrides = options.materialOverrides ?? null;
+      const group = createLeeWayCatalogAsset(assetId, {
+        floors: variation?.floors,
+        tint: materialOverrides?.tint,
+      });
+      const placementIndex = placedAssets.length;
+      const row = Math.floor(placementIndex / 3);
+      const column = (placementIndex % 3) - 1;
+      const bounds = new THREE.Box3().setFromObject(group);
+      const size = bounds.getSize(new THREE.Vector3()).multiply(
+        new THREE.Vector3(
+          options.scale?.x ?? 1,
+          options.scale?.y ?? 1,
+          options.scale?.z ?? 1,
+        ),
+      );
+      const spacing = Math.max(size.x, size.z, 3) + 1;
+      camera.getWorldDirection(_forward);
+      _forward.y = 0;
+      _forward.normalize();
+      _right.crossVectors(_forward, camera.up).normalize();
+
+      const targetX = options.position?.x ??
+        playerPos.x + _forward.x * (6 + row * spacing) + _right.x * column * spacing;
+      const targetZ = options.position?.z ??
+        playerPos.z + _forward.z * (6 + row * spacing) + _right.z * column * spacing;
+      const groundY = terrainHeightAt(targetX, targetZ, activeWorld.terrainConfig);
+      const collided = resolveObstacleCollision(
+        targetX,
+        targetZ,
+        groundY,
+        activeWorldHandle.obstacles,
+      );
+      const clamped = clampPositionToWorld(
+        collided.x,
+        groundY,
+        collided.z,
+        activeWorld.navigationBounds,
+        activeWorld.terrainConfig,
+      );
+      const finalGroundY = terrainHeightAt(clamped.x, clamped.z, activeWorld.terrainConfig);
+
+      const position = {
+        x: clamped.x,
+        y: Math.max(options.position?.y ?? finalGroundY, finalGroundY),
+        z: clamped.z,
+      };
+      const now = new Date().toISOString();
+      const record: WorldAssetInstanceRecord = {
+        instanceId: crypto.randomUUID(),
+        worldId: activeWorld.worldId,
+        assetId,
+        assetVersion: LEEWAY_ASSET_VERSION,
+        displayName: options.displayName ?? LEEWAY_ASSET_SPECS.find((spec) => spec.id === assetId)!.name,
+        parentInstanceId: null,
+        position,
+        rotation: { x: 0, y: rotationDegrees, z: 0 },
+        scale: {
+          x: options.scale?.x ?? 1,
+          y: options.scale?.y ?? 1,
+          z: options.scale?.z ?? 1,
+        },
+        variation,
+        materialOverrides,
+        interactionConfiguration: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      group.name = record.displayName;
+      group.position.set(position.x, position.y, position.z);
+      group.rotation.y = THREE.MathUtils.degToRad(rotationDegrees);
+      group.scale.set(record.scale.x, record.scale.y, record.scale.z);
+      group.userData.instanceId = record.instanceId;
+      activeWorldHandle.group.add(group);
+      placedAssets.push({ group, record });
+      return record;
+    },
+
+    addWorldAssetInstance(instance) {
+      if (!activeWorld || !activeWorldHandle || instance.worldId !== activeWorld.worldId) return false;
+      if (placedAssets.some((placed) => placed.record.instanceId === instance.instanceId)) return false;
+      const group = createLeeWayAssetInstance(instance);
+      activeWorldHandle.group.add(group);
+      placedAssets.push({ group, record: instance });
+      return true;
+    },
+
+    loadWorldAssetInstances(instances) {
+      if (!activeWorld || !activeWorldHandle) return;
+      clearPlacedAssets();
+      for (const instance of instances) {
+        if (instance.worldId !== activeWorld.worldId) continue;
+        const group = createLeeWayAssetInstance(instance);
+        activeWorldHandle.group.add(group);
+        placedAssets.push({ group, record: instance });
+      }
+    },
+
+    updateWorldAssetInstance(instance) {
+      if (!activeWorld || !activeWorldHandle || instance.worldId !== activeWorld.worldId) return null;
+      const index = placedAssets.findIndex((placed) => placed.record.instanceId === instance.instanceId);
+      if (index < 0) return null;
+      const groundY = terrainHeightAt(instance.position.x, instance.position.z, activeWorld.terrainConfig);
+      const clamped = clampPositionToWorld(
+        instance.position.x,
+        Math.max(instance.position.y, groundY),
+        instance.position.z,
+        activeWorld.navigationBounds,
+        activeWorld.terrainConfig,
+      );
+      const finalGroundY = terrainHeightAt(clamped.x, clamped.z, activeWorld.terrainConfig);
+      const updated = {
+        ...instance,
+        position: { x: clamped.x, y: Math.max(instance.position.y, finalGroundY), z: clamped.z },
+        updatedAt: new Date().toISOString(),
+      };
+      const group = createLeeWayAssetInstance(updated);
+      const previous = placedAssets[index];
+      previous.group.parent?.remove(previous.group);
+      disposeGroupResources(previous.group);
+      activeWorldHandle.group.add(group);
+      placedAssets[index] = { group, record: updated };
+      return updated;
+    },
+
+    removeWorldAssetInstance(instanceId) {
+      const index = placedAssets.findIndex((placed) => placed.record.instanceId === instanceId);
+      if (index < 0) return null;
+      const [placed] = placedAssets.splice(index, 1);
+      placed.group.parent?.remove(placed.group);
+      disposeGroupResources(placed.group);
+      return placed.record;
+    },
+
+    undoLastPlacedAsset() {
+      const placed = placedAssets.pop();
+      if (!placed) return null;
+      placed.group.parent?.remove(placed.group);
+      disposeGroupResources(placed.group);
+      return placed.record;
+    },
+
     captureSnapshot(): string | null {
       try {
         if (useBloomComposer && composer && !isSoftwareGl) {
@@ -985,6 +1172,7 @@ export function createUniverseScene(
       controls.dispose();
       cosmic.dispose();
       motherboard.dispose();
+      clearPlacedAssets();
       if (activeWorldHandle) activeWorldHandle.dispose();
       explorerCoreGeo.dispose();
       explorerCoreMat.dispose();

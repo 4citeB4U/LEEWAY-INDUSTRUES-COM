@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createMovingFileAsset, createWorldVehicle } from '../src/world/entityBuilder';
+import { createMovingFileAsset } from '../src/world/entityBuilder';
 
 function assertNamedMesh(group: THREE.Group, name: string): THREE.Mesh {
   const object = group.getObjectByName(name);
@@ -39,10 +39,18 @@ test('small moving assets have distinct PDF and image-file markers', () => {
   assertNamedMesh(image, 'image-mountain-near');
 });
 
-test('world traffic uses a distinct car model', () => {
-  const car = createWorldVehicle(0x0ea5e9);
-  assert.equal(car.userData.assetKind, 'vehicle');
-  assertNamedMesh(car, 'vehicle-chassis');
-  assertNamedMesh(car, 'vehicle-cabin');
-  assert.equal(car.children.filter((child) => child.name === 'vehicle-wheel').length, 4);
+test('moving file assets stay document-shaped and contain no road vehicle parts', () => {
+  const carriers = [
+    createMovingFileAsset('small', 0x0ea5e9, 0xfef08a, 2.8, 'pdf'),
+    createMovingFileAsset('small', 0x34d399, 0xfef08a, 2.8, 'image'),
+    createMovingFileAsset('large', 0x0ea5e9, 0x67e8f9, 3.2),
+  ];
+
+  for (const carrier of carriers) {
+    assert.ok(carrier.userData.assetKind === 'file' || carrier.userData.assetKind === 'directory');
+    assert.equal(carrier.getObjectByName('vehicle-chassis'), undefined);
+    assert.equal(carrier.getObjectByName('vehicle-cabin'), undefined);
+    assert.equal(carrier.getObjectByName('vehicle-wheel'), undefined);
+    assert.ok(carrier.children.some((child) => child instanceof THREE.Mesh));
+  }
 });

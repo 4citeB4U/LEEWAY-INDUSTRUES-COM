@@ -99,15 +99,12 @@ export const PublicNavigationPanel = ({
       {open && selected && (
         <div
           ref={dialogRef}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-2 sm:p-5"
+          className="fixed inset-y-0 left-0 z-[60] flex w-[min(560px,92vw)] flex-col border-r border-cyan-300/30 bg-[#071019]/98 shadow-[24px_0_70px_rgba(0,0,0,.72)] backdrop-blur-xl"
           role="dialog"
           aria-modal="true"
           aria-labelledby="public-guide-title"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) onClose();
-          }}
         >
-          <div className="flex h-[min(90vh,900px)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-cyan-300/30 bg-[#071019] shadow-2xl">
+          <div className="flex h-full flex-col overflow-hidden">
             <header className="flex items-center justify-between gap-4 border-b border-white/10 bg-[#0b1926] px-4 py-3 sm:px-6">
               <div>
                 <h1 id="public-guide-title" className="text-sm font-bold tracking-wide text-white sm:text-base">
