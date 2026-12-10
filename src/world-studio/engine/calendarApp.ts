@@ -9,6 +9,13 @@
 
 export type CalendarView = 'day' | 'week' | 'month' | 'year';
 
+export interface CalendarRecurrence {
+  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  interval: number;
+  until?: string;
+  count?: number;
+}
+
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -16,6 +23,10 @@ export interface CalendarEvent {
   end: string;
   description?: string;
   reminderMinutes?: number;
+  /** Configuration only — delivery requires an authorized reminder service. */
+  reminderConfigured?: boolean;
+  timeZone?: string;
+  recurrence?: CalendarRecurrence;
 }
 
 export interface CalendarStore {
@@ -145,3 +156,79 @@ export function listEvents(store: CalendarStore, view: CalendarView, anchor: Dat
 export function calendarManifest(events: readonly CalendarEvent[]): string {
   return JSON.stringify(events.map((e) => ({ ...e })).sort((a, b) => a.id.localeCompare(b.id)));
 }
+
+export function searchEvents(store: CalendarStore, query: string): CalendarEvent[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return store.load();
+  return store
+    .load()
+    .filter((e) =>
+      `${e.title} ${e.description ?? ''} ${e.start}`.toLowerCase().includes(q)
+    );
+}
+
+/** Expand recurring events into concrete occurrences for the requested view. */
+export function expandEvents(
+  store: CalendarStore,
+  view: CalendarView,
+  anchor: Date,
+  timeZone?: string
+): CalendarEvent[] {
+  const { from, to } = rangeForView(view, anchor);
+  const occurrences: CalendarEvent[] = [];
+  for (const event of listEvents(store, view, anchor)) {
+    occurrences.push(event);
+    const rec = event.recurrence;
+    if (!rec || rec.interval < 1) continue;
+    const duration = Date.parse(event.end) - Date.parse(event.start);
+    const limit = Math.min(rec.count ?? 500, 500);
+    let cursor = new Date(event.start);
+    for (let i = 1; i <= limit; i++) {
+      if (rec.frequency === 'daily') cursor.setDate(cursor.getDate() + rec.interval);
+      else if (rec.frequency === 'weekly') cursor.setDate(cursor.getDate() + 7 * rec.interval);
+      else if (rec.frequency === 'monthly') cursor.setMonth(cursor.getMonth() + rec.interval);
+      else cursor.setFullYear(cursor.getFullYear() + rec.interval);
+      const start = cursor.getTime();
+      if (rec.until && start > Date.parse(rec.until)) break;
+      if (start > to.getTime()) break;
+      if (start >= from.getTime()) {
+        occurrences.push({
+          ...event,
+          id: `${event.id}#${i}`,
+          start: cursor.toISOString(),
+          end: new Date(start + duration).toISOString(),
+        });
+      }
+    }
+  }
+  return timeZone ? occurrences.map((e) => ({ ...e, timeZone })) : occurrences;
+}
+
+export function formatEventTime(iso: string, timeZone = 'UTC'): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone,
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+export function exportCalendar(store: CalendarStore): string {
+  return JSON.stringify({ schema: 'leeway.calendar.v1', events: store.load() }, null, 2);
+}
+
+export function importCalendar(json: string, store: CalendarStore): number {
+  const parsed: unknown = JSON.parse(json);
+  const events = parsed && typeof parsed === 'object' && 'events' in parsed
+    ? (parsed as { events: unknown }).events
+    : parsed;
+  if (!Array.isArray(events)) throw new Error('INVALID_CALENDAR_IMPORT');
+  const valid = events.filter((e): e is CalendarEvent => Boolean(e) && validEvent(e as CalendarEvent));
+  store.save(valid);
+  return valid.length;
+}
+
+export const REMINDER_DELIVERY_STATUS = 'NOT_OPERATIONAL_NO_AUTHORIZED_DELIVERY_SERVICE' as const;
