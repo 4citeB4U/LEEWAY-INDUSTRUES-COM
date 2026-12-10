@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
@@ -204,6 +205,35 @@ function validSubject(value: unknown): string | null {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '15mb' }));
+
+  app.post('/api/lw01/capture-frame', requireCreator, (req, res) => {
+    const remote = req.ip || req.socket.remoteAddress || '';
+    if (!remote.includes('127.0.0.1') && !remote.includes('::1') && !remote.includes('::ffff:127.0.0.1')) {
+      res.status(403).json({ error: 'Loopback-only LW01 capture endpoint.', code: 'LOOPBACK_REQUIRED' });
+      return;
+    }
+    const png = typeof req.body?.pngBase64 === 'string' ? req.body.pngBase64 : '';
+    const frame = Number(req.body?.frame);
+    if (!png || !Number.isInteger(frame) || frame < 1 || frame > 300) {
+      res.status(400).json({ error: 'A frame number 1-300 and pngBase64 are required.', code: 'BAD_REQUEST' });
+      return;
+    }
+    const captureDir = process.env.LEEWAY_LW01_CAPTURE_DIR
+      ? path.resolve(process.env.LEEWAY_LW01_CAPTURE_DIR)
+      : path.resolve(__dirname, 'LW01-frames');
+    fs.mkdirSync(captureDir, { recursive: true });
+    const output = path.join(captureDir, `lw01-frame-${String(frame).padStart(4, '0')}.png`);
+    try {
+      fs.writeFileSync(output, Buffer.from(png, 'base64'));
+      res.json({ ok: true, frame, output });
+    } catch (err) {
+      res.status(500).json({
+        error: 'LW01 frame write failed.',
+        code: 'CAPTURE_WRITE_FAILED',
+        detail: err instanceof Error ? err.message : 'unknown',
+      });
+    }
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -414,7 +444,10 @@ async function startServer() {
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

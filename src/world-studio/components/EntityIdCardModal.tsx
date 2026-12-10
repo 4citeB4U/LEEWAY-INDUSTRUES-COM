@@ -21,10 +21,9 @@ import {
   Sparkles,
   Volume2,
   Webhook,
-  Wrench,
   X,
 } from 'lucide-react';
-import { PlacedObjectRecord } from '../engine/types';
+import { CatalogAssetSpec, PlacedObjectRecord } from '../engine/types';
 import {
   AutonomousActorInspection,
   DataPreviewPayload,
@@ -33,10 +32,10 @@ import {
 
 interface EntityIdCardModalProps {
   record: PlacedObjectRecord | null;
+  catalogSpec?: CatalogAssetSpec | null;
   autonomousActor?: AutonomousActorInspection | null;
   worldName: string;
   onClose: () => void;
-  onOpenInStudio: (instanceId: string) => void;
   onSummonAgentLee: () => void;
 }
 
@@ -579,14 +578,27 @@ const DataTravelerPreviewBody: React.FC<{ preview: DataPreviewPayload }> = ({ pr
 
 export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
   record,
+  catalogSpec = null,
   autonomousActor = null,
   worldName,
   onClose,
-  onOpenInStudio,
   onSummonAgentLee,
 }) => {
   const [demoPrompt, setDemoPrompt] = useState('');
   const [demoOutput, setDemoOutput] = useState<string | null>(null);
+  const [scriptedInteraction, setScriptedInteraction] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    setScriptedInteraction(null);
+  }, [autonomousActor?.actorId]);
 
   if (autonomousActor) {
     const preview = autonomousActor.dataPreview;
@@ -627,7 +639,9 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
         ? ShieldCheck
         : autonomousActor.kind === 'medic_bot'
           ? HeartPulse
-          : autonomousActor.kind === 'data_vehicle'
+          : autonomousActor.kind === 'android_llm'
+            ? Bot
+            : autonomousActor.kind === 'data_vehicle'
             ? getTravelerIcon()
             : autonomousActor.kind === 'golden_pill'
               ? Plane
@@ -640,7 +654,9 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
         ? 'WALKING SECURITY BOT PATROL CARD'
         : autonomousActor.kind === 'medic_bot'
           ? 'WALKING HEALTH & MEDIC BOT CARD'
-          : autonomousActor.kind === 'data_vehicle'
+          : autonomousActor.kind === 'android_llm'
+            ? 'ANDROID LLM IDENTIFICATION CARD'
+            : autonomousActor.kind === 'data_vehicle'
             ? preview?.kind === 'social_automation'
               ? 'SOCIAL & AUTOMATION DATA STREAM'
               : 'LIVE DATA TRAVELER INSPECTION'
@@ -792,6 +808,56 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2.5 text-xs">
+                {autonomousActor.entityClassification && (
+                  <div className="rounded-xl bg-[#041610]/90 border border-emerald-400/20 p-2.5">
+                    <div className="text-[10px] uppercase tracking-wider text-emerald-300/80">
+                      Entity Classification
+                    </div>
+                    <div className="font-semibold text-white mt-0.5">
+                      {autonomousActor.entityClassification}
+                    </div>
+                  </div>
+                )}
+                {autonomousActor.persistentId && (
+                  <div className="rounded-xl bg-[#041610]/90 border border-emerald-400/20 p-2.5">
+                    <div className="text-[10px] uppercase tracking-wider text-emerald-300/80">
+                      Persistent ID
+                    </div>
+                    <div className="font-mono-data text-amber-200 mt-0.5 truncate">
+                      {autonomousActor.persistentId}
+                    </div>
+                  </div>
+                )}
+                {autonomousActor.homeWorld && (
+                  <div className="rounded-xl bg-[#041610]/90 border border-sky-400/20 p-2.5">
+                    <div className="text-[10px] uppercase tracking-wider text-sky-300/80">
+                      Home World / Department
+                    </div>
+                    <div className="font-semibold text-white mt-0.5">
+                      {autonomousActor.homeWorld} · {autonomousActor.department || 'General'}
+                    </div>
+                  </div>
+                )}
+                {autonomousActor.communicationAvailability && (
+                  <div className="rounded-xl bg-[#041610]/90 border border-amber-400/20 p-2.5">
+                    <div className="text-[10px] uppercase tracking-wider text-amber-300/80">
+                      Communication
+                    </div>
+                    <div className="font-semibold text-amber-200 mt-0.5">
+                      {autonomousActor.communicationAvailability}
+                    </div>
+                  </div>
+                )}
+                {autonomousActor.authorizedSkills && autonomousActor.authorizedSkills.length > 0 && (
+                  <div className="col-span-2 rounded-xl bg-[#041610]/90 border border-violet-400/20 p-2.5">
+                    <div className="text-[10px] uppercase tracking-wider text-violet-300/80">
+                      Authorized Skills
+                    </div>
+                    <div className="text-emerald-50/95 mt-0.5 leading-relaxed">
+                      {autonomousActor.authorizedSkills.join(' · ')}
+                    </div>
+                  </div>
+                )}
                 <div className="rounded-xl bg-[#041610]/90 border border-emerald-400/20 p-2.5">
                   <div className="text-[10px] uppercase tracking-wider text-emerald-300/80">
                     Current Location
@@ -817,6 +883,27 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {autonomousActor.kind === 'android_llm' && (
+                <div className="rounded-xl bg-[#041418]/90 border border-sky-400/25 p-3 text-xs space-y-2">
+                  <div className="text-[10px] uppercase tracking-wider text-sky-300/80">
+                    Android LLM Profile
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <div className="text-[10px] text-sky-200/70">Provider</div>
+                      <div className="text-white">LeeWay Sovereign Architecture</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-sky-200/70">Availability</div>
+                      <div className="text-amber-200">MODEL_UNAVAILABLE</div>
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-emerald-100/80">
+                    This is a mechanical world-entity profile. No unverified model family, live inference, credentials or execution capability is represented as operational.
+                  </p>
+                </div>
+              )}
 
               {autonomousActor.simsNeeds && (
                 <div className="rounded-xl bg-[#041610]/90 border border-emerald-400/20 p-3 space-y-2.5">
@@ -861,6 +948,44 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
                 </div>
               )}
 
+              <div className="flex flex-wrap gap-2" aria-label="Scripted citizen interactions">
+                {[
+                  ['occupation', 'Ask occupation'],
+                  ['world', 'Ask about world'],
+                  ['skills', 'Explore skills'],
+                  ['directions', 'Request directions'],
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      const base = autonomousActor.entityClassification === 'Android LLM'
+                        ? `SCRIPTED PROFILE — ${autonomousActor.name} is a mechanical world entity. It is not currently a connected model.`
+                        : autonomousActor.entityClassification === 'Agent Lee'
+                          ? `SCRIPTED PROFILE — Agent Lee provides sovereign world navigation and ecosystem orientation.`
+                          : `SCRIPTED PROFILE — ${autonomousActor.name} serves ${autonomousActor.department || 'the world'} as ${autonomousActor.role}.`;
+                      const answer =
+                        key === 'occupation'
+                          ? `${base} Current assignment: ${autonomousActor.currentAssignment}.`
+                          : key === 'world'
+                            ? `${base} Home world: ${autonomousActor.homeWorld || worldName}.`
+                            : key === 'skills'
+                              ? `${base} Authorized skills: ${(autonomousActor.authorizedSkills || ['World navigation']).join(', ')}.`
+                              : `${base} Directions are available through the existing world guidance interface. Communication status: ${autonomousActor.communicationAvailability || 'SCRIPTED_ONLY'}.`;
+                      setScriptedInteraction(answer);
+                    }}
+                    className="px-3 py-1.5 rounded-full text-[10px] font-semibold studio-surface border border-emerald-400/30 text-emerald-100 hover:text-white"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {scriptedInteraction && (
+                <div className="rounded-xl border border-amber-400/25 bg-amber-950/20 p-3 text-[11.5px] leading-relaxed text-amber-100/90" aria-live="polite">
+                  {scriptedInteraction}
+                </div>
+              )}
+
               <p className="text-[11.5px] text-emerald-200/85 leading-relaxed">
                 {autonomousActor.reportSummary} · Operating in{' '}
                 <strong className="text-white">{worldName}</strong>.
@@ -891,6 +1016,108 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
 
   if (!record) return null;
 
+  const isMotherboardTechnology =
+    record.worldId === 'motherboard-district' &&
+    (
+      record.catalogAssetId.startsWith('motherboard-') ||
+      record.catalogAssetId === 'memory-dimm-bank' ||
+      record.catalogAssetId === 'leeway-central-cpu' ||
+      record.catalogAssetId === 'dual-integrated-gpu' ||
+      record.catalogAssetId === 'capacitor-tower' ||
+      record.catalogAssetId === 'usb-io-backplane'
+    );
+
+  if (isMotherboardTechnology && catalogSpec) {
+    const worldLinks: Record<string, { worldId: string; name: string }> = {
+      'motherboard-neural-accelerator': { worldId: 'model-hub-world', name: 'Model Hub World' },
+      'motherboard-machine-vision': { worldId: 'vision-world', name: 'Vision World' },
+      'motherboard-robotics-controller': { worldId: 'ide-world', name: 'IDE World' },
+      'motherboard-communications': { worldId: 'device-bridge-world', name: 'Device Bridge World' },
+      'motherboard-engineering': { worldId: 'ide-world', name: 'IDE World' },
+      'motherboard-diagnostics': { worldId: 'diagnostics-world', name: 'Diagnostics World' },
+      'motherboard-microcontroller-array': { worldId: 'ide-world', name: 'IDE World' },
+      'motherboard-voltage-regulator': { worldId: 'leeway-gpu-forge-world', name: 'LeeWay GPU Forge World' },
+      'motherboard-network-controller': { worldId: 'model-hub-world', name: 'Model Hub World' },
+      'motherboard-wireless-chip': { worldId: 'device-bridge-world', name: 'Device Bridge World' },
+      'motherboard-sensor-controller': { worldId: 'vision-world', name: 'Vision World' },
+      'motherboard-storage-module': { worldId: 'continuum-world', name: 'Continuum World' },
+      'motherboard-pcie-interface': { worldId: 'leeway-gpu-forge-world', name: 'LeeWay GPU Forge World' },
+      'motherboard-heatsink-assembly': { worldId: 'leeway-gpu-forge-world', name: 'LeeWay GPU Forge World' },
+      'leeway-central-cpu': { worldId: 'leeway-core-hq-world', name: 'LeeWay Core HQ World' },
+      'dual-integrated-gpu': { worldId: 'leeway-gpu-forge-world', name: 'LeeWay GPU Forge World' },
+      'memory-dimm-bank': { worldId: 'model-hub-world', name: 'Model Hub World' },
+      'usb-io-backplane': { worldId: 'device-bridge-world', name: 'Device Bridge World' },
+      'capacitor-tower': { worldId: 'leeway-gpu-forge-world', name: 'LeeWay GPU Forge World' },
+    };
+    const link = worldLinks[record.catalogAssetId];
+    const connected = record.catalogAssetId === 'leeway-central-cpu'
+      ? 'Memory, GPU, neural, storage and communication buses'
+      : record.catalogAssetId === 'dual-integrated-gpu'
+        ? 'CPU, memory, neural processing and PCIe interface'
+        : record.catalogAssetId === 'motherboard-neural-accelerator'
+          ? 'CPU, GPU, memory and robotics coordination'
+          : 'Central CPU, neighboring processor regions and motherboard bus traces';
+
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${record.name} hardware identification`}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      >
+        <div className="w-full max-w-[540px] rounded-2xl studio-panel-strong border border-amber-400/55 p-5 text-emerald-50 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-11 h-11 rounded-xl flex items-center justify-center border border-amber-400/50 bg-amber-500/10 text-amber-300 shrink-0">
+                <Cpu className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
+                  Motherboard Hardware Identification
+                </div>
+                <h2 className="font-display text-lg font-bold text-white leading-snug">{record.name}</h2>
+              </div>
+            </div>
+            <button type="button" onClick={onClose} aria-label="Close hardware identification" className="p-1.5 rounded-lg text-emerald-300/75 hover:text-white hover:bg-emerald-950">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="rounded-xl bg-[#041418]/90 border border-emerald-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-emerald-300/80">Identification</div>
+              <div className="font-mono-data text-white mt-0.5">{catalogSpec.catalogCode}</div>
+            </div>
+            <div className="rounded-xl bg-[#041418]/90 border border-emerald-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-emerald-300/80">Classification</div>
+              <div className="font-semibold text-white mt-0.5">{catalogSpec.category} · {catalogSpec.status}</div>
+            </div>
+            <div className="col-span-2 rounded-xl bg-[#041418]/90 border border-emerald-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-emerald-300/80">Engineering Purpose</div>
+              <div className="text-emerald-100 mt-1 leading-relaxed">{catalogSpec.description}</div>
+            </div>
+            <div className="col-span-2 rounded-xl bg-[#041418]/90 border border-sky-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-sky-300/80">Connected Regions</div>
+              <div className="text-white mt-0.5 leading-relaxed">{connected}</div>
+            </div>
+            <div className="rounded-xl bg-[#041418]/90 border border-amber-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-amber-300/80">LeeWay World</div>
+              <div className="text-white mt-0.5">{link?.name ?? 'Motherboard District'}</div>
+            </div>
+            <div className="rounded-xl bg-[#041418]/90 border border-amber-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-amber-300/80">Implementation Status</div>
+              <div className="text-amber-200 mt-0.5">{record.catalogAssetId.startsWith('motherboard-') ? 'VISUAL_ONLY' : catalogSpec.status}</div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-red-400/25 bg-red-950/20 p-3 text-[11px] leading-relaxed text-red-100/85">
+            Operational access restricted. Public visitors receive descriptive information only; telemetry, development tools and administrative controls require authenticated LeeWay authority.
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const isAndroidModel =
     record.catalogAssetId === 'mechanical-android-model' ||
     record.catalogAssetId === 'mechanical-llm-machine';
@@ -905,7 +1132,7 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
     const q = demoPrompt.trim();
     if (isAndroidModel) {
       setDemoOutput(
-        `[CONTROLLED DEMONSTRATION — ${record.name}] Local architectural inspection active. Canonical model identity bound (${record.instanceId}). Prompt "${q || 'Inspect capability profile'}" acknowledged without claiming external unverified weight retraining.`
+        `[CONTROLLED DEMONSTRATION — ${record.name}] Visual mechanical entity profile only. Persistent entity ID ${record.instanceId}. Model provider and live inference are UNAVAILABLE; no model response or capability is claimed.`
       );
     } else {
       setDemoOutput(
@@ -972,24 +1199,20 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
               <div className="text-[10px] uppercase tracking-wider text-sky-300/80">Runtime State</div>
               <div className="font-semibold text-amber-200 mt-0.5 flex items-center gap-1.5">
                 <Activity className="w-3.5 h-3.5 text-sky-300" />
-                <span>Standby · Demo Mode</span>
+                <span>MODEL_UNAVAILABLE · Visual Entity</span>
               </div>
             </div>
             <div className="rounded-xl bg-[#041418]/90 border border-sky-400/20 p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-sky-300/80">Model Architecture</div>
-              <div className="font-mono-data text-emerald-100 mt-0.5">
-                {record.variantId === 'code_emerald'
-                  ? 'Transformer-Code · 34B Q4'
-                  : record.variantId === 'vision_gold'
-                    ? 'Multimodal VL · 18B FP16'
-                    : record.variantId === 'audio_violet'
-                      ? 'Acoustic Codec · 12B'
-                      : 'Sovereign LLM · 72B Q4_K'}
-              </div>
+              <div className="text-[10px] uppercase tracking-wider text-sky-300/80">Model / Provider</div>
+              <div className="font-mono-data text-emerald-100 mt-0.5">Unverified · LeeWay Visual Profile</div>
             </div>
             <div className="rounded-xl bg-[#041418]/90 border border-sky-400/20 p-2.5">
               <div className="text-[10px] uppercase tracking-wider text-sky-300/80">Assigned Facility</div>
               <div className="font-semibold text-white mt-0.5 truncate">{worldName}</div>
+            </div>
+            <div className="rounded-xl bg-[#041418]/90 border border-violet-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-violet-300/80">Persistent ID</div>
+              <div className="font-mono-data text-amber-200 mt-0.5 truncate">{record.instanceId}</div>
             </div>
           </div>
         ) : (
@@ -1016,6 +1239,14 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>LeeWay Agent Skills</span>
               </div>
+            </div>
+            <div className="rounded-xl bg-[#041610]/90 border border-violet-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-violet-300/80">Persistent ID</div>
+              <div className="font-mono-data text-amber-200 mt-0.5 truncate">{record.instanceId}</div>
+            </div>
+            <div className="rounded-xl bg-[#041610]/90 border border-amber-400/20 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-amber-300/80">Communication</div>
+              <div className="font-semibold text-amber-200 mt-0.5">SCRIPTED_ONLY</div>
             </div>
           </div>
         )}
@@ -1059,19 +1290,7 @@ export const EntityIdCardModal: React.FC<EntityIdCardModalProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenInStudio(record.instanceId);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold studio-surface border border-emerald-400/30 text-emerald-100 hover:text-white"
-          >
-            <Wrench className="w-3.5 h-3.5" />
-            <span>Edit in Creator Studio</span>
-          </button>
-
+        <div className="flex items-center justify-end gap-2 pt-1">
           {!isAndroidModel && (
             <button
               type="button"

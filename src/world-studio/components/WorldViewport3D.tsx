@@ -35,6 +35,12 @@ const _bbParentQuat = new THREE.Quaternion();
 
 export interface WorldViewportHandle {
   focusCameraPreset: (preset: CameraPresetName) => void;
+  frameActor: (actorId: string, shot?: 'full_body' | 'medium' | 'close_up' | 'over_shoulder') => boolean;
+  applyCinematicKeyframe: (keyframe: {
+    position: [number, number, number];
+    target: [number, number, number];
+    fieldOfView: number;
+  }) => void;
   getObject3D: (instanceId: string) => THREE.Object3D | null;
   captureScreenshot: () => string | null;
 }
@@ -79,6 +85,131 @@ const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _moveDelta = new THREE.Vector3();
 const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+const SALES_ADS = [
+  { title: 'LEEWAY GPU', detail: 'POWER YOUR WORLD', color: '#48d8ff' },
+  { title: 'WATCH · WIN · SALE', detail: 'LIVE DEALS THIS WAY', color: '#ffc857' },
+  { title: 'ADVERTISE HERE', detail: 'REACH EVERY LEEWAY WORLD', color: '#f472d0' },
+  { title: 'EXPLORE WORLDS', detail: 'YOUR NEXT WORLD AWAITS', color: '#4be5bb' },
+  { title: 'BUILD YOUR WORLD', detail: 'CREATOR TOOLS ON YOUR TABLET', color: '#a78bfa' },
+] as const;
+const SALES_AD_BUILDING_IDS = [
+  'mb-ne-office',
+  'mb-nw-sky',
+  'mb-sw-pavilion',
+  'mb-ne-midrise',
+  'mb-se-office',
+];
+let cachedSalesAdTextures: THREE.CanvasTexture[] | null = null;
+
+function getSalesAdTextures(): THREE.CanvasTexture[] {
+  if (cachedSalesAdTextures) return cachedSalesAdTextures;
+  cachedSalesAdTextures = SALES_ADS.map((ad) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 192;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Unable to create the LeeWay building-ad texture.');
+
+    const background = context.createLinearGradient(0, 0, 512, 192);
+    background.addColorStop(0, '#081713');
+    background.addColorStop(1, '#101725');
+    context.fillStyle = background;
+    context.fillRect(0, 0, 512, 192);
+    context.strokeStyle = ad.color;
+    context.lineWidth = 7;
+    context.strokeRect(8, 8, 496, 176);
+    context.fillStyle = ad.color;
+    context.fillRect(20, 25, 7, 142);
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = '#f8fafc';
+    context.font = '900 38px Arial, sans-serif';
+    context.fillText(ad.title, 274, 76, 452);
+    context.fillStyle = ad.color;
+    context.font = '700 19px Arial, sans-serif';
+    context.fillText(ad.detail, 274, 130, 452);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 2;
+    return texture;
+  });
+  return cachedSalesAdTextures;
+}
+
+function attachSalesBillboard(building: THREE.Group, index: number) {
+  if (building.getObjectByName('LeeWay Rotating Sales Billboard')) return;
+  building.updateWorldMatrix(true, true);
+  const worldToLocal = building.matrixWorld.clone().invert();
+  const localBounds = new THREE.Box3();
+  building.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || child.userData.isShadowDecal) return;
+    localBounds.union(new THREE.Box3().setFromObject(child).applyMatrix4(worldToLocal));
+  });
+  if (localBounds.isEmpty()) return;
+
+  const size = localBounds.getSize(new THREE.Vector3());
+  const width = THREE.MathUtils.clamp(size.x * 0.52, 1.7, 3.2);
+  const height = width * 0.4;
+  const sign = new THREE.Group();
+  sign.name = 'LeeWay Rotating Sales Billboard';
+  sign.userData.animRole = 'salesBillboard';
+  sign.userData.adOffset = index;
+  sign.userData.lastAdIndex = -1;
+  sign.position.set(
+    localBounds.getCenter(new THREE.Vector3()).x,
+    localBounds.min.y + size.y * 0.64,
+    localBounds.max.z + 0.08
+  );
+
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.16, height + 0.16, 0.11),
+    new THREE.MeshStandardMaterial({
+      color: '#d8a943',
+      emissive: '#8c5c13',
+      emissiveIntensity: 0.42,
+      metalness: 0.84,
+      roughness: 0.22,
+    })
+  );
+  const backing = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, 0.07),
+    new THREE.MeshStandardMaterial({ color: '#050b0a', metalness: 0.6, roughness: 0.34 })
+  );
+  backing.position.z = 0.075;
+  const adTexture = getSalesAdTextures()[index % SALES_ADS.length];
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(width - 0.12, height - 0.12),
+    new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: adTexture,
+      emissive: '#ffffff',
+      emissiveMap: adTexture,
+      emissiveIntensity: 0.35,
+      roughness: 0.38,
+      metalness: 0.08,
+      toneMapped: false,
+    })
+  );
+  face.position.z = 0.12;
+  sign.userData.faceMaterial = face.material;
+  sign.add(frame, backing, face);
+
+  const bracketMaterial = new THREE.MeshStandardMaterial({
+    color: '#b67b2e',
+    emissive: '#673e12',
+    emissiveIntensity: 0.32,
+    metalness: 0.88,
+    roughness: 0.24,
+  });
+  for (const x of [-width * 0.32, width * 0.32]) {
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.34, 0.16), bracketMaterial);
+    bracket.position.set(x, -height * 0.5 - 0.22, -0.02);
+    sign.add(bracket);
+  }
+  building.add(sign);
+}
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -425,7 +556,11 @@ function addCosmicSkyElements(envGroup: THREE.Group, includeFloatingIslands: boo
  * Rich Illuminated 3D PCB Circuitry Network for BOTH the Main Motherboard AND Every Sub-World
  * Seated flush at y = 0.006..0.014 so circuit traces NEVER poke through elevated roads (y = 0.06+)!
  */
-function addRichCircuitryNetwork(envGroup: THREE.Group, isHubWorld: boolean) {
+function addRichCircuitryNetwork(
+  envGroup: THREE.Group,
+  isHubWorld: boolean,
+  trackNightEmissive?: (material: THREE.MeshStandardMaterial) => void
+) {
   const circuitGroup = new THREE.Group();
   circuitGroup.name = 'RichMotherboardCircuitry';
 
@@ -457,6 +592,10 @@ function addRichCircuitryNetwork(envGroup: THREE.Group, isHubWorld: boolean) {
     metalness: 0.92,
     roughness: 0.16,
   });
+  trackNightEmissive?.(goldTraceMat);
+  trackNightEmissive?.(emeraldTraceMat);
+  trackNightEmissive?.(cyanTraceMat);
+  trackNightEmissive?.(viaMat);
 
   // Flush Concentric Illuminated Circuit Bus Rings (strictly beneath road elevation)
   const ringRadii = isHubWorld ? [15.8, 23.4, 36.2, 49.4, 56.8] : [7.2, 14.4, 21.8, 30.2, 39.2];
@@ -814,7 +953,11 @@ function addLayeredGrassAndBotanicalLandscaping(
  * Visible Architectural City Buildings AND Sovereign Residential Homes Inside EVERY Sub-World
  * (plus Protective Celestial Sphere Enclosure when inside any Disconnected Orbital World!)
  */
-function addSubWorldBuildingsAndHomes(envGroup: THREE.Group, isOrbitalSphereWorld: boolean) {
+function addSubWorldBuildingsAndHomes(
+  envGroup: THREE.Group,
+  isOrbitalSphereWorld: boolean,
+  trackNightEmissive: (material: THREE.MeshStandardMaterial) => void
+) {
   const districtGroup = new THREE.Group();
   districtGroup.name = 'SubWorldBuildingsAndHomes';
 
@@ -876,6 +1019,10 @@ function addSubWorldBuildingsAndHomes(envGroup: THREE.Group, isOrbitalSphereWorl
     emissiveIntensity: 1.45,
     roughness: 0.14,
   });
+  trackNightEmissive(towerEmeraldMat);
+  trackNightEmissive(towerGoldMat);
+  trackNightEmissive(beaconMat);
+  trackNightEmissive(homeWindowMat);
 
   const towers: { x: number; z: number; w: number; h: number; d: number; gold: boolean; rot: number }[] = [];
   const homes: { x: number; z: number; rot: number; scale: number }[] = [];
@@ -1161,6 +1308,7 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
     const envGroupRef = useRef<THREE.Group | null>(null);
     const worldObjectsGroupRef = useRef<THREE.Group | null>(null);
     const ecosystemRef = useRef<AutonomousEcosystemEngine | null>(null);
+    const nightEmissiveMaterialsRef = useRef<THREE.MeshStandardMaterial[]>([]);
     const instanceMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
     const instanceMetaRef = useRef<Map<string, PlacedObjectRecord>>(new Map());
     const ghostGroupRef = useRef<THREE.Group | null>(null);
@@ -1237,12 +1385,18 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
             target: new THREE.Vector3(0, 2.1, 0),
           };
         } else if (preset === 'agent_lee') {
-          // Focus the ONE sovereign hovering Agent Lee centered directly above the board!
-          const hoverY = interactionStateRef.current.isHubWorld ? 7.8 : 6.4;
-          cameraGoalRef.current = {
-            pos: new THREE.Vector3(0, hoverY + 2.8, 12.6),
-            target: new THREE.Vector3(0, hoverY + 1.0, 0),
-          };
+          if (interactionStateRef.current.isHubWorld) {
+            cameraGoalRef.current = {
+              pos: new THREE.Vector3(0, 14.5, 24),
+              target: new THREE.Vector3(0, 4.8, 0),
+            };
+          } else {
+            const hoverY = 6.4;
+            cameraGoalRef.current = {
+              pos: new THREE.Vector3(0, hoverY + 2.8, 12.6),
+              target: new THREE.Vector3(0, hoverY + 1.0, 0),
+            };
+          }
         } else if (preset === 'isometric') {
           cameraGoalRef.current = {
             pos: new THREE.Vector3(38, 30, 38),
@@ -1260,6 +1414,50 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
               target: center,
             };
           }
+        }
+      },
+      frameActor(actorId, shot = 'medium') {
+        const ecosystem = ecosystemRef.current;
+        if (!ecosystem) return false;
+        let found: THREE.Object3D | undefined;
+        ecosystem.root.traverse((child) => {
+          if (!found && child.userData?.autonomousActorId === actorId) found = child;
+        });
+        if (!found) return false;
+        found.updateWorldMatrix(true, true);
+        const box = new THREE.Box3().setFromObject(found);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const distanceByShot = {
+          full_body: 8.5,
+          medium: 5.2,
+          close_up: 3.1,
+          over_shoulder: 4.2,
+        };
+        const distance = distanceByShot[shot] * Math.max(1, Math.max(size.x, size.y, size.z) * 0.38);
+        const target = center.clone();
+        target.y += shot === 'close_up' ? 0.45 : 0.15;
+        const radial = new THREE.Vector2(center.x, center.z);
+        if (radial.lengthSq() < 0.25) radial.set(0, 1);
+        radial.normalize();
+        const pos = new THREE.Vector3(
+          center.x + radial.x * distance,
+          center.y + (shot === 'close_up' ? 1.15 : 2.2),
+          center.z + radial.y * distance
+        );
+        if (shot === 'over_shoulder') pos.x -= distance * 0.28;
+        cameraGoalRef.current = { pos, target };
+        return true;
+      },
+      applyCinematicKeyframe(keyframe) {
+        cameraGoalRef.current = {
+          pos: new THREE.Vector3(...keyframe.position),
+          target: new THREE.Vector3(...keyframe.target),
+        };
+        const camera = cameraRef.current;
+        if (camera) {
+          camera.fov = keyframe.fieldOfView;
+          camera.updateProjectionMatrix();
         }
       },
       getObject3D(instanceId) {
@@ -1286,7 +1484,7 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color('#030b09');
-      scene.fog = new THREE.FogExp2('#030b09', 0.0062);
+      scene.fog = null;
       sceneRef.current = scene;
 
       const camera = new THREE.PerspectiveCamera(46, width / height, 0.15, 560);
@@ -1303,7 +1501,7 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.15;
       renderer.shadowMap.enabled = !isSoftwareGl;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       rendererRef.current = renderer;
 
       textureLibrary.setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
@@ -1319,7 +1517,7 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
       pmrem.dispose();
 
       // Balanced Emerald-Gold Dynamic Day/Night Architectural Lighting Rig
-      const hemi = new THREE.HemisphereLight('#a7f3d0', '#0b1915', 0.78);
+      const hemi = new THREE.HemisphereLight('#eaf4ff', '#17201d', 0.55);
       scene.add(hemi);
 
       const keyLight = new THREE.DirectionalLight('#fff2d6', 2.2);
@@ -1336,7 +1534,7 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
       keyLight.shadow.normalBias = 0.025;
       scene.add(keyLight);
 
-      const rimLight = new THREE.DirectionalLight('#10b981', 0.95);
+      const rimLight = new THREE.DirectionalLight('#b7d2ef', 0.28);
       rimLight.position.set(-24, 18, -22);
       scene.add(rimLight);
 
@@ -1423,11 +1621,6 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
       scene.add(celestialGroup);
 
       // Reusable Day/Night sky interpolation colors
-      const colNightSky = new THREE.Color('#030a08');
-      const colDawnSky = new THREE.Color('#13242c');
-      const colDaySky = new THREE.Color('#0d3b38');
-      const colDuskSky = new THREE.Color('#1c1928');
-      const colWorkSky = new THREE.Color('#030a08');
       const colSunLight = new THREE.Color('#fff1cc');
       const colDuskLight = new THREE.Color('#f59e0b');
       const colMoonLight = new THREE.Color('#7dd3fc');
@@ -1451,9 +1644,9 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
       const orbit = new OrbitControls(camera, renderer.domElement);
       orbit.enableDamping = !isSoftwareGl;
       orbit.dampingFactor = 0.07;
-      orbit.maxPolarAngle = Math.PI / 2 - 0.02;
+      orbit.maxPolarAngle = Math.PI / 2 + 0.2;
       orbit.minDistance = 2.4;
-      orbit.maxDistance = 165;
+      orbit.maxDistance = 260;
       orbit.target.set(...cameraInitialTarget);
       orbit.update();
       orbit.addEventListener('start', () => {
@@ -1606,6 +1799,21 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
         const ty = Math.min(rect.height - 44, Math.max(12, ev.clientY - rect.top - 18));
 
         if (ecosystemRef.current) {
+          const colliderHits = raycaster
+            .intersectObject(ecosystemRef.current.root, true)
+            .filter((hit) => String(hit.object.name || '').startsWith('SelectionCollider_'));
+          for (const hit of colliderHits) {
+            const actorId = findAutonomousActorFromHit(hit.object);
+            if (actorId) {
+              const info = ecosystemRef.current.getActorInspection(actorId);
+              if (info) {
+                tooltipEl.textContent = `${info.name} · ${info.role}`;
+                tooltipEl.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
+                tooltipEl.style.opacity = '1';
+                return;
+              }
+            }
+          }
           const autoHits = raycaster.intersectObject(ecosystemRef.current.root, true);
           for (const h of autoHits) {
             const actorId = findAutonomousActorFromHit(h.object);
@@ -1627,11 +1835,23 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
           const hitId = findInstanceFromHit(hits[0].object);
           if (hitId) {
             const rec = instanceMetaRef.current.get(hitId);
-            if (rec && rec.interaction.type === 'enter_world' && rec.interaction.targetWorldId) {
-              tooltipEl.textContent = `${rec.interaction.label || rec.name} · Click to Enter`;
-              tooltipEl.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
-              tooltipEl.style.opacity = '1';
-              return;
+            if (rec) {
+              if (rec.interaction.type === 'enter_world' && rec.interaction.targetWorldId) {
+                tooltipEl.textContent = `${rec.interaction.label || rec.name} · Click to Enter`;
+                tooltipEl.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
+                tooltipEl.style.opacity = '1';
+                return;
+              }
+              if (rec.interaction.type === 'inspect') {
+                const label = rec.interaction.label || rec.name;
+                const availability = rec.catalogAssetId.startsWith('motherboard-')
+                  ? 'VISUAL_ONLY · Inspect'
+                  : 'Inspect';
+                tooltipEl.textContent = `${label} · ${availability}`;
+                tooltipEl.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
+                tooltipEl.style.opacity = '1';
+                return;
+              }
             }
           }
         }
@@ -1663,6 +1883,19 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
 
         // First check interactive roaming citizens, bots, Agent Lee, data vehicles, and golden pills
         if (interactionStateRef.current.previewMode && ecosystemRef.current && callbacksRef.current.onSelectAutonomousActor) {
+          const colliderHits = raycaster
+            .intersectObject(ecosystemRef.current.root, true)
+            .filter((hit) => String(hit.object.name || '').startsWith('SelectionCollider_'));
+          for (const hit of colliderHits) {
+            const actorId = findAutonomousActorFromHit(hit.object);
+            if (actorId) {
+              const info = ecosystemRef.current.getActorInspection(actorId);
+              if (info) {
+                callbacksRef.current.onSelectAutonomousActor(info);
+                return;
+              }
+            }
+          }
           const autoHits = raycaster.intersectObject(ecosystemRef.current.root, true);
           for (const h of autoHits) {
             const actorId = findAutonomousActorFromHit(h.object);
@@ -1702,6 +1935,9 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
       };
 
       const dom = renderer.domElement;
+      dom.tabIndex = 0;
+      dom.setAttribute('aria-label', 'Interactive 3D LeeWay motherboard and worlds viewport');
+      dom.setAttribute('role', 'application');
       dom.addEventListener('pointerdown', onPointerDown);
       dom.addEventListener('pointermove', onPointerMove);
       dom.addEventListener('pointerup', onPointerUp);
@@ -1724,7 +1960,9 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
 
       let disposed = false;
       let frameId = 0;
-      const clock = new THREE.Clock();
+      const timer = new THREE.Timer();
+      let metricsFrameCount = 0;
+      let metricsSampleStartedAt = performance.now();
 
       function afterDraw(cb: () => void) {
         const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1749,8 +1987,9 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
 
       const tick = () => {
         if (disposed) return;
-        const delta = Math.min(clock.getDelta(), 0.08);
-        const elapsed = clock.getElapsedTime();
+        timer.update();
+        const delta = Math.min(timer.getDelta(), 0.08);
+        const elapsed = timer.getElapsed();
 
         // === 1. SCROLL-DRIVEN DESCENDING SPACE-TO-MOTHERBOARD CAMERA ===
         const st = interactionStateRef.current;
@@ -1804,31 +2043,25 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
         const sunElev = Math.sin(orbitAngle); // -1 midnight .. +1 high noon
         const dayFactor = THREE.MathUtils.smoothstep(sunElev, -0.22, 0.35);
         const twilightFactor = Math.max(0, 1 - Math.abs(sunElev) * 3.8);
+        const nightGlow = 1 + (1 - dayFactor) * 0.6;
+        nightEmissiveMaterialsRef.current.forEach((material) => {
+          const baseIntensity = material.userData.dayNightBaseIntensity ?? material.emissiveIntensity;
+          material.userData.dayNightBaseIntensity = baseIntensity;
+          material.emissiveIntensity = baseIntensity * nightGlow;
+        });
 
         if (sunElev >= -0.05) {
           keyLight.position.set(sunX * 0.45, Math.max(14, sunY * 0.58), sunZ * 0.45);
           colWorkLight.copy(colSunLight).lerp(colDuskLight, twilightFactor * 0.65);
           keyLight.color.copy(colWorkLight);
-          keyLight.intensity = 1.55 + dayFactor * 1.35;
+          keyLight.intensity = 0.22 + dayFactor * 3.78;
         } else {
           keyLight.position.set(-sunX * 0.45, Math.max(14, -sunY * 0.58), -sunZ * 0.45);
           keyLight.color.copy(colMoonLight);
-          keyLight.intensity = 1.25 + (1 - dayFactor) * 0.35;
+          keyLight.intensity = 0.22 + dayFactor * 3.78;
         }
-        hemi.intensity = 0.72 + dayFactor * 0.65;
-        rimLight.intensity = 0.85 + (1 - dayFactor) * 0.45;
-
-        // Unified Motherboard-Mirrored Cosmic Day/Night Sky & Fog across ALL worlds
-        colWorkSky.copy(colNightSky).lerp(colDaySky, dayFactor * 0.78);
-        if (twilightFactor > 0.05) {
-          colWorkSky.lerp(tod < 0.5 ? colDawnSky : colDuskSky, twilightFactor * 0.55);
-        }
-        if (scene.background instanceof THREE.Color) {
-          scene.background.copy(colWorkSky);
-        }
-        if (scene.fog instanceof THREE.FogExp2) {
-          scene.fog.color.copy(colWorkSky);
-        }
+        hemi.intensity = 0.12 + dayFactor * 1.68;
+        rimLight.intensity = 0.08 + dayFactor * 0.15;
 
         // Throttled phase update for HUD badge
         if (callbacksRef.current.onTimeOfDayPhase && elapsed - lastPhaseEmitRef.current > 0.75) {
@@ -1864,11 +2097,15 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
         // === 3. FUNCTIONAL TRAFFIC SIGNAL CYCLE (Green 0-6s, Yellow 6-7.5s, Red 7.5-12s) ===
         const trafficCycle = elapsed % 12;
         const trafficPhase = trafficCycle < 6 ? 'green' : trafficCycle < 7.5 ? 'yellow' : 'red';
+        const signalBrightness = 2.6 * (1 + (1 - dayFactor) * 0.5);
+        const inactiveSignalBrightness = 0.12 + (1 - dayFactor) * 0.1;
 
-        // Subtle animation of objects, spinning Dual-GPU fans, traffic signals & digital carriers
+        // Animate authored assets, GPU vortexes, traffic signals, and digital carriers.
         instanceMeshesRef.current.forEach((group, id) => {
           const meta = instanceMetaRef.current.get(id);
           if (!meta || !group.visible) return;
+          const gpuNightGlow =
+            meta.catalogAssetId === 'dual-integrated-gpu' ? 1 + (1 - dayFactor) * 2.1 : 1;
           const isBeingDragged =
             isDraggingGizmoRef.current && interactionStateRef.current.selectedInstanceId === id;
 
@@ -1879,7 +2116,65 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
             else if (role === 'counterSpin') child.rotation.y -= delta * 0.55;
             else if (role === 'spinZ') child.rotation.z += delta * 4.2;
             else if (role === 'spinZSlow') child.rotation.z -= delta * 1.15;
-            else if (role === 'billboardCamera') {
+            else if (role === 'vortexSpin') child.rotation.z += delta * 2.7;
+            else if (role === 'vortexCounterSpin') child.rotation.z -= delta * 1.65;
+            else if (role === 'gpuVortexLight' && child instanceof THREE.PointLight) {
+              const baseIntensity = child.userData.baseIntensity ?? 1;
+              child.intensity =
+                baseIntensity *
+                (1 - dayFactor) *
+                (0.72 + (Math.sin(elapsed * 4.2 + id.length) + 1) * 0.14);
+            } else if (role === 'cpuPointLight' && child instanceof THREE.PointLight) {
+              const baseIntensity = child.userData.baseIntensity ?? child.intensity;
+              child.intensity = baseIntensity * (0.2 + dayFactor * 0.8);
+            } else if (role === 'salesBillboard') {
+              const textures = getSalesAdTextures();
+              const offset = child.userData.adOffset ?? 0;
+              const adIndex = (Math.floor(elapsed / 5.5) + offset) % textures.length;
+              const faceMaterial = child.userData.faceMaterial;
+              if (faceMaterial instanceof THREE.MeshStandardMaterial) {
+                if (child.userData.lastAdIndex !== adIndex) {
+                  faceMaterial.map = textures[adIndex];
+                  faceMaterial.emissiveMap = textures[adIndex];
+                  faceMaterial.needsUpdate = true;
+                  child.userData.lastAdIndex = adIndex;
+                }
+                faceMaterial.emissiveIntensity =
+                  0.35 + (1 - dayFactor) * (0.9 + Math.sin(elapsed * 2.4 + offset) * 0.12);
+              }
+            } else if (role === 'pulseScale') {
+              if (!child.userData.baseScale) child.userData.baseScale = child.scale.x;
+              const scale = child.userData.baseScale * (1 + Math.sin(elapsed * 2.2 + id.length) * 0.06);
+              child.scale.setScalar(scale);
+            } else if (role === 'pulseGlow' && child instanceof THREE.Mesh) {
+              const materials = Array.isArray(child.material) ? child.material : [child.material];
+              for (const material of materials) {
+                if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+                const baseIntensity = child.userData.baseIntensity ?? material.emissiveIntensity;
+                child.userData.baseIntensity = baseIntensity;
+                material.emissiveIntensity =
+                  baseIntensity *
+                  (0.78 + (Math.sin(elapsed * 2.6 + id.length) + 1) * 0.16) *
+                  gpuNightGlow;
+              }
+            } else if (role === 'vortexParticle' && child instanceof THREE.Mesh) {
+              const phase =
+                ((elapsed * 0.34 + (child.userData.baseAngle ?? 0) / (Math.PI * 4.4)) % 1 + 1) % 1;
+              const angle = (child.userData.baseAngle ?? 0) + phase * Math.PI * 2;
+              const radius = (child.userData.baseRadius ?? 0.1) * (1 - phase) + 0.035;
+              child.position.set(
+                Math.cos(angle) * radius,
+                Math.sin(angle) * radius,
+                -0.1 - (child.userData.baseDepth ?? 0) - phase * 0.24
+              );
+              const material = child.material;
+              if (material instanceof THREE.MeshStandardMaterial) {
+                material.emissiveIntensity =
+                  (child.userData.baseIntensity ?? material.emissiveIntensity) *
+                  (0.72 + (Math.sin(elapsed * 4.1 + id.length) + 1) * 0.16) *
+                  gpuNightGlow;
+              }
+            } else if (role === 'billboardCamera') {
               // Keep the Fire Logo coin dead-center in the CPU and always upright facing the viewer from any angle
               camera.getWorldQuaternion(_bbCamQuat);
               if (child.parent) {
@@ -1895,13 +2190,13 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
               child.position.y = child.userData.baseY + Math.sin(elapsed * 2.1 + id.length) * 0.14;
             } else if (role === 'trafficRed' && child instanceof THREE.Mesh) {
               (child.material as THREE.MeshStandardMaterial).emissiveIntensity =
-                trafficPhase === 'red' ? 2.6 : 0.12;
+                trafficPhase === 'red' ? signalBrightness : inactiveSignalBrightness;
             } else if (role === 'trafficYellow' && child instanceof THREE.Mesh) {
               (child.material as THREE.MeshStandardMaterial).emissiveIntensity =
-                trafficPhase === 'yellow' ? 2.6 : 0.12;
+                trafficPhase === 'yellow' ? signalBrightness : inactiveSignalBrightness;
             } else if (role === 'trafficGreen' && child instanceof THREE.Mesh) {
               (child.material as THREE.MeshStandardMaterial).emissiveIntensity =
-                trafficPhase === 'green' ? 2.6 : 0.12;
+                trafficPhase === 'green' ? signalBrightness : inactiveSignalBrightness;
             }
           });
 
@@ -1928,6 +2223,123 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
         // Advance living autonomous ecosystem with live time-of-day dynamic road traffic
         if (ecosystemRef.current) {
           ecosystemRef.current.update(delta, elapsed, trafficPhase, dayFactor, tod);
+          const snapshotWindow = window as Window & {
+            __LEEWAY_ACTOR_SNAPSHOT__?: {
+              worldId: string;
+              actorId: string;
+              kind: string;
+              name: string;
+              visible: boolean;
+              position: [number, number, number];
+            }[];
+          };
+          snapshotWindow.__LEEWAY_ACTOR_SNAPSHOT__ = ecosystemRef.current.getActorSnapshot();
+          const projectWindow = window as Window & {
+            __LEEWAY_PROJECT_WORLD_POINT__?: (position: [number, number, number]) => { x: number; y: number; visible: boolean } | null;
+          };
+          projectWindow.__LEEWAY_PROJECT_WORLD_POINT__ = (position) => {
+            const point = new THREE.Vector3(position[0], position[1], position[2]).project(camera);
+            if (point.z < -1 || point.z > 1) return null;
+            const rect = renderer.domElement.getBoundingClientRect();
+            return {
+              x: rect.left + (point.x * 0.5 + 0.5) * rect.width,
+              y: rect.top + (-point.y * 0.5 + 0.5) * rect.height,
+              visible: point.z >= -1 && point.z <= 1,
+            };
+          };
+          const diagnosticWindow = window as Window & {
+            __LEEWAY_ACTOR_RAY_DIAGNOSTICS__?: (actorId: string) => {
+              screen: { x: number; y: number } | null;
+              intersections: string[];
+            } | null;
+          };
+          diagnosticWindow.__LEEWAY_ACTOR_RAY_DIAGNOSTICS__ = (actorId) => {
+            let collider: THREE.Object3D | null = null;
+            ecosystemRef.current?.root.traverse((child) => {
+              if (!collider && child.userData?.autonomousActorId === actorId) collider = child;
+            });
+            if (!collider) return null;
+            const box = new THREE.Box3().setFromObject(collider);
+            const center = box.getCenter(new THREE.Vector3());
+            center.project(camera);
+            if (center.z < -1 || center.z > 1) return null;
+            const rect = renderer.domElement.getBoundingClientRect();
+            const screen = {
+              x: rect.left + (center.x * 0.5 + 0.5) * rect.width,
+              y: rect.top + (-center.y * 0.5 + 0.5) * rect.height,
+            };
+            const pointer = new THREE.Vector2(
+              ((screen.x - rect.left) / rect.width) * 2 - 1,
+              -((screen.y - rect.top) / rect.height) * 2 + 1
+            );
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObject(ecosystemRef.current!.root, true);
+            const intersections: string[] = [];
+            for (const hit of hits) {
+              let cur: THREE.Object3D | null = hit.object;
+              while (cur) {
+                if (cur.userData?.autonomousActorId) {
+                  intersections.push(cur.userData.autonomousActorId as string);
+                  break;
+                }
+                cur = cur.parent;
+              }
+            }
+            return { screen, intersections: [...new Set(intersections)] };
+          };
+          const frameWindow = window as Window & {
+            __LEEWAY_FRAME_ACTOR__?: (
+              actorId: string,
+              shot?: 'full_body' | 'medium' | 'close_up' | 'over_shoulder'
+            ) => boolean;
+          };
+          frameWindow.__LEEWAY_FRAME_ACTOR__ = (actorId, shot = 'medium') => {
+            let found: THREE.Object3D | undefined;
+            ecosystemRef.current?.root.traverse((child) => {
+              if (!found && child.userData?.autonomousActorId === actorId) found = child;
+            });
+            if (!found) return false;
+            found.updateWorldMatrix(true, true);
+            const box = new THREE.Box3().setFromObject(found);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const distanceByShot = {
+              full_body: 8.5,
+              medium: 5.2,
+              close_up: 3.1,
+              over_shoulder: 4.2,
+            };
+            const distance = distanceByShot[shot] * Math.max(1, Math.max(size.x, size.y, size.z) * 0.38);
+            const target = center.clone();
+            target.y += shot === 'close_up' ? 0.45 : 0.15;
+            const radial = new THREE.Vector2(center.x, center.z);
+            if (radial.lengthSq() < 0.25) radial.set(0, 1);
+            radial.normalize();
+            const pos = new THREE.Vector3(
+              center.x + radial.x * distance,
+              center.y + (shot === 'close_up' ? 1.15 : 2.2),
+              center.z + radial.y * distance
+            );
+            if (shot === 'over_shoulder') pos.x -= distance * 0.28;
+            cameraGoalRef.current = { pos, target };
+            return true;
+          };
+          const cinematicWindow = window as Window & {
+            __LEEWAY_APPLY_CINEMATIC_KEYFRAME__?: (frame: {
+              position: [number, number, number];
+              target: [number, number, number];
+              fieldOfView: number;
+            }) => void;
+          };
+          cinematicWindow.__LEEWAY_APPLY_CINEMATIC_KEYFRAME__ = (frame) => {
+            cameraGoalRef.current = {
+              pos: new THREE.Vector3(...frame.position),
+              target: new THREE.Vector3(...frame.target),
+            };
+            camera.fov = frame.fieldOfView;
+            camera.updateProjectionMatrix();
+          };
         }
 
         // Slow cosmic sky motion & orbiting golden-cyan foreground light shuttles
@@ -1942,6 +2354,31 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
 
         orbit.update();
         renderer.render(scene, camera);
+        metricsFrameCount += 1;
+        const metricsNow = performance.now();
+        if (metricsNow - metricsSampleStartedAt >= 1000) {
+          const fps = metricsFrameCount / Math.max(0.001, (metricsNow - metricsSampleStartedAt) / 1000);
+          const metricsWindow = window as Window & {
+            __LEEWAY_RENDERER_METRICS__?: {
+              fps: number;
+              drawCalls: number;
+              triangles: number;
+              geometries: number;
+              textures: number;
+              elapsedSeconds: number;
+            };
+          };
+          metricsWindow.__LEEWAY_RENDERER_METRICS__ = {
+            fps: Math.round(fps * 10) / 10,
+            drawCalls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            geometries: renderer.info.memory.geometries,
+            textures: renderer.info.memory.textures,
+            elapsedSeconds: Math.round(elapsed * 10) / 10,
+          };
+          metricsFrameCount = 0;
+          metricsSampleStartedAt = metricsNow;
+        }
 
         // === 4. ZERO-OVERLAP 3D-TO-2D PORTAL LABEL PROJECTION ===
         const viewW = renderer.domElement.clientWidth || width;
@@ -2045,10 +2482,15 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
         envGroup.remove(c);
         disposeObjectTree(c);
       }
+      nightEmissiveMaterialsRef.current = [];
+      const trackNightEmissive = (material: THREE.MeshStandardMaterial) => {
+        material.userData.dayNightBaseIntensity = material.emissiveIntensity;
+        nightEmissiveMaterialsRef.current.push(material);
+      };
 
       if (environment === 'motherboard_cosmos') {
         scene.background = new THREE.Color('#030b09');
-        scene.fog = new THREE.FogExp2('#030b09', 0.0056);
+        scene.fog = null;
 
         // 1. Monumental Beveled Emerald-Gold Silicon Motherboard City Deck (132m × 132m)
         const pcbTex = textureLibrary.getMotherboardPcb(18);
@@ -2064,6 +2506,7 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
           roughness: 0.38,
           metalness: 0.56,
         });
+        trackNightEmissive(deckMat);
         const edgeMat = new THREE.MeshStandardMaterial({
           color: '#06201a',
           metalness: 0.68,
@@ -2127,6 +2570,7 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
           metalness: 0.94,
           roughness: 0.16,
         });
+        trackNightEmissive(stackedGoldMat);
         for (let layer = 0; layer < 4; layer++) {
           const ly = -0.18 - layer * 0.34;
           const span = 132.45 + layer * 0.14;
@@ -2156,6 +2600,8 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
           metalness: 0.65,
           roughness: 0.2,
         });
+        trackNightEmissive(goldBusMat);
+        trackNightEmissive(emeraldBusMat);
 
         if (isHubWorld) {
           // Concentric Gold & Emerald Bus Rings connecting all 16 Sovereign World Domes
@@ -2203,9 +2649,11 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
             envGroup.add(fiber);
           });
 
-          // Molten Golden Sovereign Light radiating across the central CPU socket (image_6af13174.png)
-          const cpuPointLight = new THREE.PointLight('#fbbf24', 42, 46, 1.4);
+          // Keep the CPU socket illuminated without washing out its center emblem.
+          const cpuPointLight = new THREE.PointLight('#fbbf24', 3.5, 28, 2);
           cpuPointLight.position.set(0, 6.2, 0);
+          cpuPointLight.userData.animRole = 'cpuPointLight';
+          cpuPointLight.userData.baseIntensity = cpuPointLight.intensity;
           envGroup.add(cpuPointLight);
 
           // Parallel glowing golden bus-trace bars radiating from all 4 edges of the CPU
@@ -2267,33 +2715,33 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
           }
           envGroup.add(shuttleRing);
 
-          // Vertical Translucent Golden Sovereign Light Pillar rising from the Central CPU Core (image_6af13174.png)
+          // Keep the CPU emblem clear by starting the energy pillars above its face.
           const cpuBeam = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.65, 3.0, 42, 24, 1, true),
+            new THREE.CylinderGeometry(0.65, 1.35, 36.8, 24, 1, true),
             new THREE.MeshBasicMaterial({
               color: '#fde68a',
               transparent: true,
-              opacity: 0.16,
+              opacity: 0.045,
               blending: THREE.AdditiveBlending,
               side: THREE.DoubleSide,
               depthWrite: false,
             })
           );
-          cpuBeam.position.set(0, 22, 0);
+          cpuBeam.position.set(0, 24.6, 0);
           envGroup.add(cpuBeam);
 
           const innerEmeraldBeam = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.28, 1.4, 36, 16, 1, true),
+            new THREE.CylinderGeometry(0.28, 0.75, 30, 16, 1, true),
             new THREE.MeshBasicMaterial({
               color: '#10b981',
               transparent: true,
-              opacity: 0.18,
+              opacity: 0.04,
               blending: THREE.AdditiveBlending,
               side: THREE.DoubleSide,
               depthWrite: false,
             })
           );
-          innerEmeraldBeam.position.set(0, 19, 0);
+          innerEmeraldBeam.position.set(0, 22, 0);
           envGroup.add(innerEmeraldBeam);
         } else {
           // Concentric square avenues for nested motherboard-themed sub-worlds (IDE, Diagnostics, Foundry, Logistics)
@@ -2347,6 +2795,9 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
           emissive: '#f59e0b',
           emissiveIntensity: 1.95,
         });
+        trackNightEmissive(skyMatEmerald);
+        trackNightEmissive(skyMatGold);
+        trackNightEmissive(beaconMat);
 
         const emeraldTowers: { x: number; z: number; w: number; h: number; d: number }[] = [];
         const goldTowers: { x: number; z: number; w: number; h: number; d: number }[] = [];
@@ -2450,12 +2901,13 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
         }
 
         // Rich PCB Circuitry + Lush Multi-Layered Grass & Botanical Terraces on Motherboard & Sub-Worlds
-        addRichCircuitryNetwork(envGroup, isHubWorld);
+        addRichCircuitryNetwork(envGroup, isHubWorld, trackNightEmissive);
         addLayeredGrassAndBotanicalLandscaping(envGroup, isHubWorld, !isHubWorld);
         if (!isHubWorld) {
           addSubWorldBuildingsAndHomes(
             envGroup,
-            ORBITAL_SPHERE_WORLDS.some((ow) => ow.id === worldId)
+            ORBITAL_SPHERE_WORLDS.some((ow) => ow.id === worldId),
+            trackNightEmissive
           );
         }
 
@@ -2509,11 +2961,12 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
         envGroup.add(plazaRing);
 
         // Flush ground circuitry, 4-layer lush grass, surrounding buildings & seamless horizon
-        addRichCircuitryNetwork(envGroup, false);
+        addRichCircuitryNetwork(envGroup, false, trackNightEmissive);
         addLayeredGrassAndBotanicalLandscaping(envGroup, false, true);
         addSubWorldBuildingsAndHomes(
           envGroup,
-          ORBITAL_SPHERE_WORLDS.some((ow) => ow.id === worldId)
+          ORBITAL_SPHERE_WORLDS.some((ow) => ow.id === worldId),
+          trackNightEmissive
         );
         addMotherboardHorizonMirror(envGroup);
         addCosmicSkyElements(envGroup, true);
@@ -2574,11 +3027,12 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
         envGroup.add(goldHalo);
 
         // Flush ground circuitry, 4-layer lush grass, buildings & homes, protective sphere & seamless horizon
-        addRichCircuitryNetwork(envGroup, false);
+        addRichCircuitryNetwork(envGroup, false, trackNightEmissive);
         addLayeredGrassAndBotanicalLandscaping(envGroup, false, true);
         addSubWorldBuildingsAndHomes(
           envGroup,
-          ORBITAL_SPHERE_WORLDS.some((ow) => ow.id === worldId)
+          ORBITAL_SPHERE_WORLDS.some((ow) => ow.id === worldId),
+          trackNightEmissive
         );
         addMotherboardHorizonMirror(envGroup);
         addCosmicSkyElements(envGroup, true);
@@ -2738,6 +3192,10 @@ export const WorldViewport3D = forwardRef<WorldViewportHandle, WorldViewport3DPr
           meshGroup.rotation.set(rec.rotation[0], rec.rotation[1], rec.rotation[2]);
           meshGroup.scale.set(rec.scale[0], rec.scale[1], rec.scale[2]);
           applyMaterialOverride(meshGroup, rec.materialOverride);
+          const billboardIndex = SALES_AD_BUILDING_IDS.indexOf(rec.instanceId);
+          if (isHubWorld && rec.visible && billboardIndex >= 0) {
+            attachSalesBillboard(meshGroup, billboardIndex);
+          }
         }
 
         instanceMetaRef.current.set(rec.instanceId, rec);
