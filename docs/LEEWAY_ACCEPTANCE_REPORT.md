@@ -24,9 +24,17 @@ Before any acceptance credit can be assigned, the mission requires verification 
 | Deployment config in tree | **None found** — no `.github/`, no Pages workflow, no canonical hosting config | Directory listing |
 | Domain check | `leewayindustrues.com` not referenced anywhere in tree | Grep |
 
-**Conclusion:** `E:\leeway-website-2` is an unversioned AI Studio scaffold / 3D editor, **not** the canonical `LEEWAY-INDUSTRUES-COM` repository and **not** a verified deployment source. The governance code added in the previous turn (`server.ts`, `SettingsModal.tsx`) exists only in this non-canonical tree. It is therefore **local implementation evidence, not compliance evidence**. No acceptance item can be marked verified until the owning repository, branch, commit and deployed revision are identified and the work is reconciled there.
+**Conclusion (updated 2026-12-09 after Phase 02):** the canonical repository **is now verified** —
+`4citeB4U/LEEWAY-INDUSTRUES-COM`, public, default branch `main`, HEAD
+`67a4edce4bb4b52e72bf23454300027d152da1a2`, working Pages deployment serving `leewayindustrues.com`.
+`E:\leeway-website-2` remains an unversioned AI Studio scaffold / 3D editor — **not** the canonical
+repository and **not** a deployment source. Its code (including the corrected governance server) is
+local implementation evidence only. The 29-world implementation was staged into a local integration
+branch of the canonical reference clone (commit `24b8718`, not pushed). No acceptance item is marked
+verified on the basis of local evidence.
 
-**Rollback for prior local changes:** revert `server.ts` governance endpoints and the `SettingsModal.tsx` governance panel in this tree once the canonical repo is located; reapply there through the owning contributor.
+**Rollback:** restore any changed file from `checkpoints/2026-12-09-preservation/manifest.sha256`;
+do not rewrite that manifest. See `CHECKPOINT.md` in that directory.
 
 ---
 
@@ -105,6 +113,30 @@ Defects that must be corrected before this slice can be called compliant:
 Recommended correction order once canonical repo is confirmed: (a) verify repo/deployment identity; (b) remove mock Veritas claims; (c) replace password auth with canonical Zitadel/Root-of-Trust integration; (d) externalize receipt custody to Independent Veritas with durable key management; (e) add server-side authorization, rate limiting and replay protection; (f) then re-run the matrix.
 
 ---
+
+## 3A. Phase 01–05 engineering evidence (2026-12-09)
+
+| Phase | Action | Evidence |
+|---|---|---|
+| 01 Preserve new website | 150-file SHA-256 manifest created; no scaffold deleted; secrets excluded | `checkpoints/2026-12-09-preservation/manifest.sha256`, aggregate `65fee0cb79ce7b9f567267836624084e5d75d1682533a9b9f60ab983709194de`, `CHECKPOINT.md` |
+| 02 Canonical authority | Repo, owner, branch, HEAD, PR, workflow, Pages deployment, live domain verified | `CANONICAL_RECONCILIATION.md` §Phase 02; GitHub API + `git ls-remote` + `curl` |
+| 03 Reconcile implementations | Source-level matrix written; local integration branch created with namespaced staging, `main` untouched | `CANONICAL_RECONCILIATION.md` §Phase 03; branch `integration/29-world-studio`, commit `24b8718`, 67 staged paths |
+| 04 Remove scaffold dependencies | `@google/genai` removed; inference reports UNAVAILABLE; package identity, README, metadata and env example corrected | `package.json`, `README.md`, `.env.example`, `PHASE05_EVIDENCE.md` |
+| 05 Governance defects | Fail-closed secret, no fabricated Veritas, replay/rate/validation/audit added; demonstration mode labelled | `PHASE05_EVIDENCE.md` with before/after HTTP evidence |
+
+**Verification executed:** `npm run lint` PASS; `npm run build` PASS; 12 HTTP probes against
+`http://127.0.0.1:3000` with recorded status codes and bodies. Replay rejection and rate limiting
+observed directly (first receipt verification `valid=true`, second `valid=false`; login attempts 7-10
+returned `429`). Test credentials were process-local and were not persisted.
+
+**Status effect:** these corrections improve local safety and honesty but do **not** convert any
+acceptance item to verified. Items 1, 2, 3, 4, 22, 25 and 26 now have local corrective evidence, but
+canonical services, independent qualification and production acceptance remain absent. **Score remains
+0 / 26.**
+
+**Blocked phases:** 06–19 require canonical Root of Trust/Zitadel/Veritas/Continuum/Model Hub/Device
+Bridge/Master Tablet contracts, repository push credentials, and production diagnostic/customer data.
+None are available here; none were simulated as complete. See `CANONICAL_RECONCILIATION.md` §Blocked phases.
 
 ## 4. COPYABLE ACCEPTANCE REPORT
 
