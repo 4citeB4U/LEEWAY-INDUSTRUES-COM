@@ -30,7 +30,7 @@ Before any acceptance credit can be assigned, the mission requires verification 
 `E:\leeway-website-2` remains an unversioned AI Studio scaffold / 3D editor — **not** the canonical
 repository and **not** a deployment source. Its code (including the corrected governance server) is
 local implementation evidence only. The 29-world implementation was staged into a local integration
-branch of the canonical reference clone (commit `24b8718`, not pushed). No acceptance item is marked
+branch of the canonical reference clone (staging commit `24b8718`, evidence commit `c3e611b`, not pushed). No acceptance item is marked
 verified on the basis of local evidence.
 
 **Rollback:** restore any changed file from `checkpoints/2026-12-09-preservation/manifest.sha256`;
@@ -120,7 +120,7 @@ Recommended correction order once canonical repo is confirmed: (a) verify repo/d
 |---|---|---|
 | 01 Preserve new website | 150-file SHA-256 manifest created; no scaffold deleted; secrets excluded | `checkpoints/2026-12-09-preservation/manifest.sha256`, aggregate `65fee0cb79ce7b9f567267836624084e5d75d1682533a9b9f60ab983709194de`, `CHECKPOINT.md` |
 | 02 Canonical authority | Repo, owner, branch, HEAD, PR, workflow, Pages deployment, live domain verified | `CANONICAL_RECONCILIATION.md` §Phase 02; GitHub API + `git ls-remote` + `curl` |
-| 03 Reconcile implementations | Source-level matrix written; local integration branch created with namespaced staging, `main` untouched | `CANONICAL_RECONCILIATION.md` §Phase 03; branch `integration/29-world-studio`, commit `24b8718`, 67 staged paths |
+| 03 Reconcile implementations | Source-level matrix written; local integration branch created with namespaced staging, `main` untouched | `CANONICAL_RECONCILIATION.md` §Phase 03; branch `integration/29-world-studio`, staging commit `24b8718`, evidence commit `c3e611b`, 67 staged paths |
 | 04 Remove scaffold dependencies | `@google/genai` removed; inference reports UNAVAILABLE; package identity, README, metadata and env example corrected | `package.json`, `README.md`, `.env.example`, `PHASE05_EVIDENCE.md` |
 | 05 Governance defects | Fail-closed secret, no fabricated Veritas, replay/rate/validation/audit added; demonstration mode labelled | `PHASE05_EVIDENCE.md` with before/after HTTP evidence |
 
@@ -137,6 +137,24 @@ canonical services, independent qualification and production acceptance remain a
 **Blocked phases:** 06–19 require canonical Root of Trust/Zitadel/Veritas/Continuum/Model Hub/Device
 Bridge/Master Tablet contracts, repository push credentials, and production diagnostic/customer data.
 None are available here; none were simulated as complete. See `CANONICAL_RECONCILIATION.md` §Blocked phases.
+
+## 3B. Phase 06 continuation evidence (2026-12-10)
+
+| Action | Result | Evidence |
+|---|---|---|
+| Preservation re-verified | Manifest SHA-256 `65fee0cb79ce7b9f567267836624084e5d75d1682533a9b9f60ab983709194de`, 150 lines, 185,151,298 bytes — matches reported baseline | `checkpoints/2026-12-09-preservation/manifest.sha256` |
+| Branch custody | Verified Git bundle + patch prepared for authorized contributor; no push, no PR, no force-push, no merge | `handoff/integration-29-world-studio.bundle`, `.patch`, `BRANCH_TRANSFER.md` |
+| Phase 04–05 corrections in branch | All eleven listed corrections verified present in the branch after reconciliation (corrected `.env.example` copied at commit `ea56d9e`) | Branch grep results in `SERVICE_CONTRACT_DISCOVERY.md` / this section |
+| Canonical service discovery | 26 authorities inventoried; source readback for ~18, live runtime observed for 6 (Model Hub 8879, Runtime Fabric 4011, Edge RTC 3071, Device Bridge 8008, Voice 5332, GitHub API); Veritas `PRODUCTION_BLOCKED`, review port 4289 offline | `SERVICE_CONTRACT_DISCOVERY.md` |
+| Registry binding (Creator decision: EXTEND) | 16 canonical apps preserved; 30 observed world records bound one-to-one for 16 canonical apps, 14 immersive environments explicitly unbound to owning authorities; no duplicate app instances | `src/engine/worldApplicationMap.ts`, branch test `tests/world-application-map.test.ts` |
+| Integration branch qualification | `npm run lint` PASS; 27/27 tests PASS (23 canonical + 4 mapping); no skipped tests | Branch command output |
+| Credential handling | No tokens/keys/passwords requested, generated, extracted or stored; GitHub code search `401` recorded; owner action requested through existing secret management | `SERVICE_CONTRACT_DISCOVERY.md` §Coordination |
+
+**Progress vs qualification:** the registry binding is implemented and tested at source level, but no
+canonical service contract is bound to the website, so no acceptance item advances. Independent
+Veritas remains `PRODUCTION_BLOCKED`; Receipt Authority remains `C3 not production-qualified`.
+**Score remains 0/26.** Remaining work requires owner authorization for branch custody and scoped
+service grants; see `SERVICE_CONTRACT_DISCOVERY.md` §Requested owner action.
 
 ## 4. COPYABLE ACCEPTANCE REPORT
 

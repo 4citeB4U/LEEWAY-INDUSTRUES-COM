@@ -95,11 +95,37 @@ be staged into an integration branch without overwriting canonical files.
 ## Integration decision
 
 - Branch created locally in the canonical reference clone: `integration/29-world-studio` from `main` HEAD.
+- Staging commit `24b8718785f99f55dd4091f0071fae06aad75180`; evidence/refresh commit `c3e611b2cd26c91604c264dd96ed63c3d30a8ed4`.
 - New implementation staged under `src/world-studio/` and `public/assets/world-studio/` — a namespaced
   staging area, **not** an overwrite of canonical files.
 - No force-push, no history rewrite, no production modification.
 - **Push is BLOCKED:** no push credentials/authorization are available in this environment. The branch
   is local evidence only and must be reviewed and pushed by the owning contributor.
+
+## Phase 06 — Creator decision: EXTEND the canonical 16-app registry
+
+The Creator decision is implemented as a binding map, not a second registry:
+`src/engine/worldApplicationMap.ts` (staged at `src/world-studio/engine/worldApplicationMap.ts`).
+`CANONICAL_TABLET_APPS` remains the single application registry.
+
+- All 16 canonical `appId` values preserved and bound one-to-one to their immersive worlds.
+- 30 world records observed in the Studio (the earlier "29 worlds" figure excluded one record;
+  discrepancy recorded rather than silently corrected).
+- 14 hub/infrastructure/exploration worlds are explicitly
+  `UNBOUND_IMMERSIVE_ENVIRONMENT` with a named owning authority — they do not create new apps.
+- `resolveWorldDestination()` returns one canonical app, one unbound environment with owner, or
+  `UNKNOWN_WORLD`; `validateAgainstCanonicalRegistry()` fails closed on missing/extra ids or
+  duplicate world ids.
+- Launch surface is `both` for 14 apps and `world` for `agent-roster` and `agent-skills`, matching
+  the canonical registry's read-only preview status.
+- Branch validation: `npm run lint` PASS; 27/27 tests PASS, including four new binding tests.
+- Phase 04–05 corrections were re-inspected in the branch, not assumed: all eleven listed items
+  present; corrected `.env.example` added at commit `ea56d9e`.
+- Service-contract discovery is recorded separately in `SERVICE_CONTRACT_DISCOVERY.md`, including
+  six live runtime readbacks and the specific owner actions still required.
+
+Branch custody: no push/PR/merge was performed. An authorized contributor receives a verified Git
+bundle and patch plus exact inspection/push commands in `handoff/BRANCH_TRANSFER.md`.
 
 ## Blocked phases requiring Creator intervention
 

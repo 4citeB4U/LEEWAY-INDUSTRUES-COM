@@ -71,4 +71,4 @@ npm run build   # PASS (Vite build, 1691 modules; asset index-mGOKS44k.js)
 
 Rollback: restore the pre-correction paths listed from `checkpoints/2026-12-09-preservation/manifest.sha256`.
 The corrected implementation is staged in canonical integration branch `integration/29-world-studio`
-at commit `24b8718785f99f55dd4091f0071fae06aad75180` (local only, not pushed).
+at staging commit `24b8718785f99f55dd4091f0071fae06aad75180`, refreshed at `c3e611b2cd26c91604c264dd96ed63c3d30a8ed4` (local only, not pushed).
