@@ -7,6 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clapperboard,
+  CircleUserRound,
   Cpu,
   Eye,
   Footprints,
@@ -16,15 +18,16 @@ import {
   Info,
   Layers,
   LayoutGrid,
+  LockKeyhole,
   Maximize2,
   Mic,
   MicOff,
+  Moon,
   Move,
   Orbit,
   PanelLeftOpen,
   PanelRightOpen,
   Play,
-  PlayCircle,
   Redo2,
   RotateCw,
   Save,
@@ -35,7 +38,6 @@ import {
   Tablet,
   Tag,
   Undo2,
-  UserCircle2,
   X,
 } from 'lucide-react';
 import { CANONICAL_ASSET_CATALOG } from './engine/catalog';
@@ -78,6 +80,8 @@ import { AgentLeeHologram } from './components/AgentLeeHologram';
 import { FloatingTabletWidget } from './components/FloatingTabletWidget';
 import { MicPermissionState, SettingsModal } from './components/SettingsModal';
 import { EntityIdCardModal } from './components/EntityIdCardModal';
+import { CinematicStudio } from './components/CinematicStudio';
+import { LW01_YOUR_WORLD_SEQUENCE } from './engine/cinematicStudio';
 import { AutonomousActorInspection } from './engine/autonomousEcosystem';
 
 interface ReferenceAtlasItem {
@@ -223,7 +227,7 @@ const DESCENT_STAGES: DescentStageSpec[] = [
     body: `${OFFICIAL_BRAND_STATEMENTS.subHeadline} ${OFFICIAL_BRAND_STATEMENTS.corePromise}`,
     agentLabel: 'AGENT LEE ONBOARDING',
     agentNarration:
-      'Welcome to LeeWay Industries. You are not just another user — you are the creator of your own digital world. Grant microphone access or continue with captions as you scroll down toward the Motherboard.',
+      'Welcome to LeeWay Industries. This public website is for exploring LeeWay worlds. Creator Studio is reserved for the Creator Master Tablet and provisioned private worlds. Grant microphone access or continue with captions as you descend.',
     targetProgress: 0.0,
   },
   {
@@ -275,7 +279,7 @@ const DESCENT_STAGES: DescentStageSpec[] = [
       },
     ],
     footnote:
-      'Live now: 3D Motherboard, 29 worlds, Creator Studio & Tablet preview. Managed hosting, domain automation & PCIe hardware bridge remain under active development.',
+      'Explore the public 3D motherboard and worlds. Creator tools are reserved for the Creator Master Tablet and provisioned private worlds.',
     agentLabel: 'CLEAR RESPONSIBILITIES',
     agentNarration:
       'You only pay for optional cloud services or domain renewals you choose to keep. LeeWay retains core platform standards while you own your personal work.',
@@ -336,6 +340,9 @@ export default function App() {
 
   // Shell State & Independently Closeable Side Panels (Hidden during initial space descent; auto-appear on arrival)
   const [studioMode, setStudioMode] = useState(false);
+  const [cinematicStudioOpen, setCinematicStudioOpen] = useState(false);
+  // Fail closed until this public site can verify a canonical Master Tablet or owner-world entitlement.
+  const creatorStudioAccess = false;
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
@@ -533,16 +540,18 @@ export default function App() {
           w.subtitle.toLowerCase().includes(q)
       )
       .slice(0, 6);
-    const matchedAssets = fullCatalog
-      .filter(
-        (a) =>
-          a.name.toLowerCase().includes(q) ||
-          a.category.toLowerCase().includes(q) ||
-          a.catalogCode.toLowerCase().includes(q)
-      )
-      .slice(0, 6);
+    const matchedAssets = creatorStudioAccess
+      ? fullCatalog
+          .filter(
+            (a) =>
+              a.name.toLowerCase().includes(q) ||
+              a.category.toLowerCase().includes(q) ||
+              a.catalogCode.toLowerCase().includes(q)
+          )
+          .slice(0, 6)
+      : [];
     return { matchedWorlds, matchedAssets };
-  }, [globalSearch, worlds, fullCatalog]);
+  }, [globalSearch, worlds, fullCatalog, creatorStudioAccess]);
 
   useEffect(() => {
     setGlbReport(null);
@@ -569,6 +578,10 @@ export default function App() {
   );
 
   const handleSaveWorld = useCallback(() => {
+    if (!creatorStudioAccess) {
+      notify('This public world is read-only. Creator Studio access is private to the Creator Master Tablet and owner-authorized worlds.');
+      return;
+    }
     const savedAt = new Date().toISOString();
     let nextRev = activeWorld.revision + 1;
     setWorlds((prevWorlds) => {
@@ -586,9 +599,10 @@ export default function App() {
     });
     setIsDirty(false);
     notify(`Saved "${activeWorld.name}" — Revision ${nextRev} persisted locally.`);
-  }, [activeWorld.id, activeWorld.name, activeWorld.revision, notify]);
+  }, [activeWorld.id, activeWorld.name, activeWorld.revision, creatorStudioAccess, notify]);
 
   const handleReopenSavedWorld = useCallback(() => {
+    if (!creatorStudioAccess) return;
     const reloaded = loadSavedWorlds();
     setWorlds(reloaded);
     setUndoStack([]);
@@ -596,9 +610,13 @@ export default function App() {
     setSelectedInstanceId(null);
     setIsDirty(false);
     notify('Reopened last saved world revision from local storage.');
-  }, [notify]);
+  }, [creatorStudioAccess, notify]);
 
   const handleResetWorldToCanonical = useCallback(() => {
+    if (!creatorStudioAccess) {
+      notify('This public world is read-only. Creator Studio access is private to the Creator Master Tablet and owner-authorized worlds.');
+      return;
+    }
     const canonical = createCanonicalWorlds();
     const match = canonical.find((c) => c.id === activeWorld.id);
     if (!match) {
@@ -616,9 +634,10 @@ export default function App() {
     setSelectedInstanceId(null);
     setIsDirty(false);
     notify(`Restored canonical layout for "${activeWorld.name}".`);
-  }, [activeWorld.id, activeWorld.name, mutateObjects, notify]);
+  }, [activeWorld.id, activeWorld.name, creatorStudioAccess, mutateObjects, notify]);
 
   const handleExportWorldJson = useCallback(() => {
+    if (!creatorStudioAccess) return;
     const blob = new Blob([JSON.stringify(activeWorld, null, 2)], {
       type: 'application/json',
     });
@@ -629,7 +648,7 @@ export default function App() {
     a.click();
     URL.revokeObjectURL(url);
     notify(`Exported ${activeWorld.name} JSON snapshot.`);
-  }, [activeWorld, notify]);
+  }, [activeWorld, creatorStudioAccess, notify]);
 
   const handleSwitchWorld = useCallback(
     (nextWorldId: string) => {
@@ -655,6 +674,7 @@ export default function App() {
 
   const handlePlaceAtPoint = useCallback(
     (position: [number, number, number]) => {
+      if (!creatorStudioAccess) return;
       if (!placementTarget) return;
       const { spec, variantId } = placementTarget;
       const instanceId = `obj-${Date.now().toString(36)}-${Math.floor(Math.random() * 999)}`;
@@ -688,7 +708,7 @@ export default function App() {
       });
       notify(`Placed ${spec.name} at (${position[0]}, ${position[2]})`);
     },
-    [placementTarget, activeWorld.id, mutateObjects, notify]
+    [placementTarget, activeWorld.id, creatorStudioAccess, mutateObjects, notify]
   );
 
   const handleTransformCommit = useCallback(
@@ -698,13 +718,14 @@ export default function App() {
       rotation: [number, number, number],
       scale: [number, number, number]
     ) => {
+      if (!creatorStudioAccess) return;
       mutateObjects((prev) =>
         prev.map((o) =>
           o.instanceId === instanceId ? { ...o, position, rotation, scale } : o
         )
       );
     },
-    [mutateObjects]
+    [creatorStudioAccess, mutateObjects]
   );
 
   const handleUpdateObject = useCallback(
@@ -718,6 +739,7 @@ export default function App() {
 
   const handleDuplicateObject = useCallback(
     (instanceId: string) => {
+      if (!creatorStudioAccess) return;
       const source = activeWorld.objects.find((o) => o.instanceId === instanceId);
       if (!source) return;
       const dupId = `obj-${Date.now().toString(36)}-dup`;
@@ -733,20 +755,22 @@ export default function App() {
       setSelectedInstanceId(dupId);
       notify(`Duplicated ${source.name}`);
     },
-    [activeWorld.objects, mutateObjects, notify]
+    [activeWorld.objects, creatorStudioAccess, mutateObjects, notify]
   );
 
   const handleDeleteObject = useCallback(
     (instanceId: string) => {
+      if (!creatorStudioAccess) return;
       const target = activeWorld.objects.find((o) => o.instanceId === instanceId);
       mutateObjects((prev) => prev.filter((o) => o.instanceId !== instanceId));
       if (selectedInstanceId === instanceId) setSelectedInstanceId(null);
       if (target) notify(`Removed ${target.name}`);
     },
-    [activeWorld.objects, mutateObjects, selectedInstanceId, notify]
+    [activeWorld.objects, creatorStudioAccess, mutateObjects, selectedInstanceId, notify]
   );
 
   const handleUndo = useCallback(() => {
+    if (!creatorStudioAccess) return;
     if (undoStack.length === 0) return;
     const previous = undoStack[undoStack.length - 1];
     setUndoStack((u) => u.slice(0, -1));
@@ -756,9 +780,10 @@ export default function App() {
     );
     setIsDirty(true);
     notify('Undid last scene edit');
-  }, [undoStack, activeWorld.id, activeWorld.objects, notify]);
+  }, [undoStack, activeWorld.id, activeWorld.objects, creatorStudioAccess, notify]);
 
   const handleRedo = useCallback(() => {
+    if (!creatorStudioAccess) return;
     if (redoStack.length === 0) return;
     const next = redoStack[redoStack.length - 1];
     setRedoStack((r) => r.slice(0, -1));
@@ -768,7 +793,7 @@ export default function App() {
     );
     setIsDirty(true);
     notify('Redid scene edit');
-  }, [redoStack, activeWorld.id, activeWorld.objects, notify]);
+  }, [redoStack, activeWorld.id, activeWorld.objects, creatorStudioAccess, notify]);
 
   const handleDoubleClickInstance = useCallback(
     (record: PlacedObjectRecord) => {
@@ -780,15 +805,14 @@ export default function App() {
         handleUpdateObject(record.instanceId, { animation: 'carrier_glide' });
         notify(`Dispatched ${record.name} along circuit transit corridor.`);
       } else {
-        setSelectedInstanceId(record.instanceId);
-        setStudioMode(true);
-        setRightOpen(true);
+        setInspectedEntityId(record.instanceId);
       }
     },
     [handleSwitchWorld, handleUpdateObject, notify]
   );
 
   const handleExportGlb = useCallback(async () => {
+    if (!creatorStudioAccess) return;
     if (!selectedObject) return;
     const obj3d = viewportRef.current?.getObject3D(selectedObject.instanceId);
     if (!obj3d) {
@@ -809,10 +833,11 @@ export default function App() {
     } finally {
       setIsExportingGlb(false);
     }
-  }, [selectedObject, notify]);
+  }, [selectedObject, creatorStudioAccess, notify]);
 
   const handleRegisterCustomAsset = useCallback(
     (spec: CatalogAssetSpec) => {
+      if (!creatorStudioAccess) return;
       setCustomCatalog((prev) => {
         const next = [spec, ...prev];
         persistCustomCatalogAssets(next);
@@ -823,11 +848,12 @@ export default function App() {
       setLeftOpen(true);
       notify(`Registered "${spec.name}" (${spec.catalogCode}) — click 3D ground to place.`);
     },
-    [notify]
+    [creatorStudioAccess, notify]
   );
 
   const handleImportGlbFile = useCallback(
     async (file: File) => {
+      if (!creatorStudioAccess) return;
       try {
         const info = await inspectUploadedGlbFile(file);
         const id = `glb-${Date.now().toString(36)}`;
@@ -859,7 +885,7 @@ export default function App() {
         );
       }
     },
-    [handleRegisterCustomAsset, notify]
+    [creatorStudioAccess, handleRegisterCustomAsset, notify]
   );
 
   const handleCreateWorld = useCallback(
@@ -871,6 +897,10 @@ export default function App() {
       environment: WorldEnvironmentPreset;
       isNested: boolean;
     }) => {
+      if (!creatorStudioAccess) {
+        notify('Personal-world creation is not available on the public LeeWay website.');
+        return;
+      }
       const newWorldId = `world-${Date.now().toString(36)}`;
       const returnPortal: PlacedObjectRecord = {
         instanceId: `ret-${Date.now().toString(36)}`,
@@ -923,7 +953,7 @@ export default function App() {
         badgeText: 'ENTER WORLD',
         referenceImage: '/assets/aistudio/Emerald_Gold_Corporate_Utopia-12_973dab1b.png',
         educationalMission: `Custom Creator world built inside ${activeWorld.name}.`,
-        productInfo: 'Editable LeeWay 3D world with full Creator Studio object & GLB support.',
+        productInfo: 'A private owner-authorized world; creation tools require Creator Master Tablet provisioning.',
         revision: 1,
         savedAt: new Date().toISOString(),
         cameraPosition: [16, 11, 18],
@@ -974,7 +1004,7 @@ export default function App() {
           : `Created world "${payload.name}".`
       );
     },
-    [activeWorld.id, activeWorld.name, notify]
+    [activeWorld.id, activeWorld.name, creatorStudioAccess, notify]
   );
 
   // Global Keyboard Shortcuts
@@ -1153,6 +1183,10 @@ export default function App() {
   ]);
 
   const openCreatorStudio = () => {
+    if (!creatorStudioAccess) {
+      notify('Creator Studio is private to the Creator Master Tablet and owner-authorized personal worlds.');
+      return;
+    }
     landOnMotherboard();
     setStudioMode(true);
     setPreviewMode(false);
@@ -1238,9 +1272,7 @@ export default function App() {
                 return;
               }
             }
-            setSelectedInstanceId(id);
-            setStudioMode(true);
-            setRightOpen(true);
+            setInspectedEntityId(id);
           }}
           onSelectAutonomousActor={(actor) => {
             setInspectedEntityId(null);
@@ -1257,13 +1289,30 @@ export default function App() {
       </div>
 
       {/* =====================================================================
-          WEBSITE SHELL OVERLAY — EXACTLY MATCHING image_6af13174.png
+          WEBSITE SHELL OVERLAY
           ===================================================================== */}
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between">
         {/* TOP ROW: Angled Left Brand Tab + Optional Studio Toolbar + Floating Right Search & Icons */}
-        <div className="flex items-start justify-between gap-3 shrink-0">
+        <div className="leeway-shell-header pointer-events-auto grid items-center gap-2 shrink-0">
+          <svg className="leeway-circuit-trim" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="headerCircuitGold" x1="0" x2="1">
+                <stop offset="0" stopColor="#95651d" />
+                <stop offset="0.5" stopColor="#f4d276" />
+                <stop offset="1" stopColor="#8e611e" />
+              </linearGradient>
+            </defs>
+            <path d="M14 24 L28 10 H1172 L1186 24 V76 L1172 90 H28 L14 76 Z" />
+            <path d="M20 28 L32 16 H106 L120 28 H346 L364 14 H426 M20 72 L32 84 H106 L120 72 H346 L364 86 H426" />
+            <path d="M438 18 H466 L480 8 H620 L634 18 H704 M438 82 H466 L480 92 H620 L634 82 H704" />
+            <path d="M720 18 H830 L846 8 H990 L1004 18 H1168 M720 82 H830 L846 92 H990 L1004 82 H1168" />
+            <path className="leeway-circuit-accent" d="M372 24 L386 12 H424 M372 76 L386 88 H424 M644 28 L658 18 H700 M644 72 L658 82 H700 M1020 28 H1084 L1096 18 H1160 M1020 72 H1084 L1096 82 H1160" />
+            <circle cx="44" cy="23" r="3" />
+            <circle cx="1156" cy="23" r="3" />
+            <circle className="leeway-circuit-dot" cx="674" cy="12" r="3" />
+          </svg>
           {/* TOP-LEFT ANGLED BEVELED BRAND TAB (Exact silhouette of image_6af13174.png) */}
-          <div className="pointer-events-auto relative shrink-0">
+          <div className="leeway-header-brand-slot relative min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1272,14 +1321,14 @@ export default function App() {
                 setAgentLeeVisible(true);
                 viewportRef.current?.focusCameraPreset('overview');
               }}
-              className="leeway-brand-tab pl-4 pr-12 py-2.5 flex items-center gap-3.5 text-left group border-b border-sky-400/45 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
+              className="leeway-header-brand px-3 sm:px-4 py-2 flex items-center gap-2.5 sm:gap-3.5 text-left group"
             >
-              <LeeWayMedallion size={46} />
-              <div className="leading-none">
-                <div className="font-display text-lg sm:text-[21px] font-extrabold tracking-[0.07em] text-white group-hover:text-amber-200 uppercase whitespace-nowrap">
-                  LEEWAY INDUSTRIES<span className="text-[11px] align-super font-bold">®</span>
+              <span className="leeway-brand-medallion"><LeeWayMedallion size={42} /></span>
+              <div className="leeway-header-brand-copy leading-none">
+                <div className="leeway-brand-title font-display text-sm font-extrabold tracking-[0.11em] text-white group-hover:text-amber-200 uppercase whitespace-nowrap">
+                  LEEWAY INDUSTRIES<span className="text-[8px] align-super">®</span>
                 </div>
-                <div className="text-[11px] sm:text-xs font-semibold tracking-[0.2em] text-sky-300 uppercase mt-1 whitespace-nowrap">
+                <div className="leeway-brand-tagline text-[10px] font-bold tracking-[0.2em] text-teal-300 uppercase mt-1 whitespace-nowrap">
                   A WORLD IN WORLDS
                 </div>
               </div>
@@ -1287,7 +1336,7 @@ export default function App() {
           </div>
 
           {/* CENTER: Compact Floating Studio Toolbar ONLY when Creator Studio is Active */}
-          {studioMode && !previewMode && (
+          {creatorStudioAccess && studioMode && !previewMode && (
             <div className="pointer-events-auto hidden lg:flex items-center gap-1.5 mt-2.5 px-2.5 py-1.5 rounded-full leeway-glass-card border border-amber-400/40">
               <div className="flex items-center gap-0.5">
                 {(
@@ -1312,6 +1361,14 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => setCinematicStudioOpen(true)}
+                title="Open LW01 Cinematic Studio"
+                className="p-1.5 rounded-full text-amber-200 hover:text-white hover:bg-emerald-950"
+              >
+                <Clapperboard className="w-3.5 h-3.5" />
+              </button>
               <span className="w-px h-4 bg-emerald-400/25 mx-0.5" />
               <button
                 type="button"
@@ -1384,15 +1441,15 @@ export default function App() {
           )}
 
           {/* TOP-RIGHT FLOATING SEARCH PILL + UTILITIES */}
-          <div className="pointer-events-auto flex items-center gap-2 pt-2.5 pr-4 shrink-0">
-            <div className="relative w-[170px] sm:w-[224px]">
+          <div className="leeway-header-utilities flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+            <div className="relative w-[280px]">
               <Search className="w-3.5 h-3.5 text-emerald-200/75 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search LeeWay..."
-                className="w-full pl-9 pr-7 py-1.5 rounded-full text-xs bg-[#061813]/85 border border-emerald-300/25 text-white placeholder:text-emerald-200/65 focus:outline-none focus:border-amber-300/70"
+                className="w-full pl-9 pr-7 py-1.5 rounded-lg text-xs bg-[#061813]/90 border border-amber-300/35 text-white placeholder:text-emerald-200/75 focus:outline-none focus:border-amber-300/70"
               />
               {globalSearch && (
                 <button
@@ -1427,7 +1484,7 @@ export default function App() {
                       ))}
                     </div>
                   )}
-                  {searchResults.matchedAssets.length > 0 && (
+                  {creatorStudioAccess && searchResults.matchedAssets.length > 0 && (
                     <div>
                       <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
                         3D Catalog Assets
@@ -1437,6 +1494,7 @@ export default function App() {
                           key={a.id}
                           type="button"
                           onClick={() => {
+                            if (!creatorStudioAccess) return;
                             landOnMotherboard();
                             setPlacementTarget({ spec: a, variantId: a.variants[0]?.id });
                             setStudioMode(true);
@@ -1473,7 +1531,7 @@ export default function App() {
             </button>
 
             {/* Bell Notifications / Revisions */}
-            <div className="relative">
+            <div className="relative leeway-header-notification">
               <button
                 type="button"
                 onClick={() => setNotifOpen((n) => !n)}
@@ -1497,17 +1555,8 @@ export default function App() {
                   <p className="text-[11px] text-emerald-100/80 leading-relaxed">
                     Active World: <strong className="text-white">{activeWorld.name}</strong> (Rev {activeWorld.revision}) · {activeWorld.objects.length} 3D objects · {worlds.length - 1} Sovereign Worlds.
                   </p>
-                  <div className="flex gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSaveWorld();
-                        setNotifOpen(false);
-                      }}
-                      className="flex-1 py-1.5 rounded-lg text-[11px] font-bold leeway-gold-btn"
-                    >
-                      Save Revision
-                    </button>
+                  <div className="flex items-center justify-between gap-1.5 pt-1">
+                    <span className="text-[10px] text-emerald-100/55">Public view · read only</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1527,8 +1576,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setExploreDrawerOpen((o) => !o)}
-              title="Open All 24 Sovereign Worlds Grid"
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+              title={`Open All ${worlds.length} Sovereign Worlds Grid`}
+              className={`leeway-header-launcher w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
                 exploreDrawerOpen
                   ? 'bg-emerald-500/25 text-amber-200'
                   : 'text-emerald-100/85 hover:text-amber-200 hover:bg-[#08221b]/80'
@@ -1554,6 +1603,7 @@ export default function App() {
             {/* Creator Account / Studio Toggle Icon */}
             <button
               type="button"
+              disabled={!creatorStudioAccess}
               onClick={() => {
                 if (studioMode) {
                   setStudioMode(false);
@@ -1562,14 +1612,18 @@ export default function App() {
                   openCreatorStudio();
                 }
               }}
-              title={studioMode ? 'Return to Explore Mode' : 'Open Creator Studio'}
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+              title={creatorStudioAccess ? (studioMode ? 'Return to Explore Mode' : 'Open Creator Studio') : 'Creator Studio is private to the Creator Master Tablet and owner-authorized personal worlds'}
+              aria-label="Creator Studio is locked on the public website"
+              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 studioMode
                   ? 'bg-amber-400 text-[#07120e]'
                   : 'text-emerald-100/85 hover:text-amber-200 hover:bg-[#08221b]/80'
               }`}
             >
-              <UserCircle2 className="w-5 h-5" />
+              <span className="relative flex items-center justify-center">
+                <CircleUserRound className="w-4 h-4" />
+                <LockKeyhole className="absolute -right-1 -bottom-1 w-2.5 h-2.5 rounded-full bg-[#07120e] p-px text-amber-200" />
+              </span>
             </button>
           </div>
         </div>
@@ -1579,7 +1633,7 @@ export default function App() {
           {/* LEFT FLOATING ROUNDED NAVIGATION CARD — Appears upon reaching Motherboard & Closeable on Left Edge! */}
           {!previewMode && hasArrived && (
             leftOpen ? (
-              studioMode ? (
+              creatorStudioAccess && studioMode ? (
                 <div className="pointer-events-auto h-full rounded-2xl overflow-hidden border border-emerald-400/30 shadow-2xl flex flex-col">
                   <CatalogPanel
                     isOpen={true}
@@ -1599,13 +1653,14 @@ export default function App() {
               ) : (
                 <aside
                   aria-label="LeeWay Industries Sidebar Navigation"
-                  className="pointer-events-auto w-[224px] max-w-[76vw] h-full rounded-2xl leeway-glass-card border border-emerald-300/28 flex flex-col overflow-hidden text-emerald-50 select-none shrink-0"
+                  className="pointer-events-auto leeway-sidebar-shell w-[244px] max-w-[76vw] h-full rounded-2xl leeway-glass-card border border-emerald-300/28 flex flex-col overflow-hidden text-emerald-50 select-none shrink-0"
                 >
-                  <div className="flex-1 overflow-y-auto studio-scroll px-3 py-3 space-y-3">
+                  <div className="leeway-sidebar-top-crest" aria-hidden="true"><span>∞</span></div>
+                  <div className="flex-1 overflow-y-auto studio-scroll px-3 py-2.5 space-y-2.5">
                     {/* EXPLORE LEEWAY — Primary Navigation (Zero Duplicates) */}
-                    <div>
+                    <div className="leeway-sidebar-section leeway-sidebar-explore">
                       <div className="px-2 pb-1.5 flex items-center justify-between">
-                        <span className="text-[9.5px] font-semibold tracking-[0.18em] text-emerald-200/70 uppercase">
+                        <span className="leeway-sidebar-kicker text-[9.5px] font-semibold tracking-[0.18em] uppercase">
                           Explore LeeWay
                         </span>
                         <button
@@ -1625,7 +1680,7 @@ export default function App() {
                             handleSwitchWorld('motherboard-district');
                             viewportRef.current?.focusCameraPreset('overview');
                           }}
-                          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] font-medium transition-colors ${
+                          className={`leeway-sidebar-row w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] font-medium transition-colors ${
                             isMotherboard
                               ? 'leeway-nav-active text-white'
                               : 'text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white border border-transparent'
@@ -1638,38 +1693,41 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setExploreDrawerOpen(true)}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <span className="flex items-center gap-2.5">
                             <Layers className="w-4 h-4 text-emerald-300/80 shrink-0" />
-                            <span>All 24 Worlds</span>
+                            <span>All {worlds.length} Worlds</span>
                           </span>
                           <ChevronRight className="w-3.5 h-3.5 text-emerald-300/60" />
                         </button>
 
                         <button
                           type="button"
+                          disabled={!creatorStudioAccess}
                           onClick={openCreatorStudio}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-amber-200 transition-colors"
+                          title="Reserved for the Creator Master Tablet and owner-authorized personal worlds"
+                          className="leeway-nav-locked leeway-sidebar-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium disabled:cursor-not-allowed"
                         >
-                          <PlayCircle className="w-4 h-4 text-emerald-300/80 shrink-0" />
-                          <span>Creator Studio</span>
+                          <LockKeyhole className="w-4 h-4 shrink-0" />
+                          <span className="flex-1 text-left">Creator Studio</span>
+                          <span className="text-[8px] font-bold tracking-[0.12em]">PRIVATE</span>
                         </button>
                       </div>
                     </div>
 
-                    <div className="h-px bg-emerald-300/15 mx-1" />
+                    <div className="leeway-sidebar-divider" />
 
                     {/* CONTROLS & VIEWS — Consolidated Under-Header Actions (Each Listed Once) */}
-                    <div>
-                      <div className="px-2 pb-1.5 text-[9.5px] font-semibold tracking-[0.18em] text-emerald-200/70 uppercase">
+                    <div className="leeway-sidebar-section">
+                      <div className="leeway-sidebar-kicker px-2 pb-1.5 text-[9.5px] font-semibold tracking-[0.18em] uppercase">
                         Controls &amp; Views
                       </div>
                       <div className="space-y-0.5">
                         <button
                           type="button"
                           onClick={() => setRightOpen((r) => !r)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium transition-colors ${
+                          className={`leeway-sidebar-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
                             rightOpen
                               ? 'text-amber-200 bg-emerald-950/60'
                               : 'text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white'
@@ -1679,15 +1737,13 @@ export default function App() {
                             <Eye className="w-4 h-4 text-emerald-300/80 shrink-0" />
                             <span>Welcome Overview</span>
                           </span>
-                          <span className="text-[10px] text-emerald-300/70">
-                            {rightOpen ? 'On' : 'Off'}
-                          </span>
+                          <span className={`leeway-mini-switch ${rightOpen ? 'is-on' : ''}`} aria-label={rightOpen ? 'On' : 'Off'} />
                         </button>
 
                         <button
                           type="button"
                           onClick={enterWalkMode}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <Footprints className="w-4 h-4 text-emerald-300/80 shrink-0" />
                           <span>Walk Mode (WASD)</span>
@@ -1696,7 +1752,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={replaySpaceDescent}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <Orbit className="w-4 h-4 text-emerald-300/80 shrink-0" />
                           <span>Space View</span>
@@ -1705,7 +1761,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setShowPortalLabels((v) => !v)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium transition-colors ${
+                          className={`leeway-sidebar-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
                             showPortalLabels
                               ? 'text-amber-200 bg-emerald-950/60'
                               : 'text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white'
@@ -1715,9 +1771,7 @@ export default function App() {
                             <Tag className="w-4 h-4 text-emerald-300/80 shrink-0" />
                             <span>World Labels</span>
                           </span>
-                          <span className="text-[10px] text-emerald-300/70">
-                            {showPortalLabels ? 'On' : 'Off'}
-                          </span>
+                          <span className={`leeway-mini-switch ${showPortalLabels ? 'is-on' : ''}`} aria-label={showPortalLabels ? 'On' : 'Off'} />
                         </button>
 
                         <button
@@ -1727,7 +1781,7 @@ export default function App() {
                             setAgentLeeVisible(next);
                             if (next) viewportRef.current?.focusCameraPreset('agent_lee');
                           }}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium transition-colors ${
+                          className={`leeway-sidebar-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
                             agentLeeVisible
                               ? 'text-amber-200 bg-emerald-950/60'
                               : 'text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white'
@@ -1737,15 +1791,13 @@ export default function App() {
                             <Sparkles className="w-4 h-4 text-amber-300/90 shrink-0" />
                             <span>Agent Lee Guide</span>
                           </span>
-                          <span className="text-[10px] text-emerald-300/70">
-                            {agentLeeVisible ? 'On' : 'Off'}
-                          </span>
+                          <span className={`leeway-mini-switch ${agentLeeVisible ? 'is-on' : ''}`} aria-label={agentLeeVisible ? 'On' : 'Off'} />
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setTabletOpen(true)}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-amber-200 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row leeway-sidebar-tablet w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-amber-200 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <Tablet className="w-4 h-4 text-amber-300 shrink-0" />
                           <span>Try Virtual Tablet</span>
@@ -1753,18 +1805,18 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="h-px bg-emerald-300/15 mx-1" />
+                    <div className="leeway-sidebar-divider" />
 
                     {/* DISCOVER */}
-                    <div>
-                      <div className="px-2 pb-1.5 text-[9.5px] font-semibold tracking-[0.18em] text-emerald-200/70 uppercase">
+                    <div className="leeway-sidebar-section">
+                      <div className="leeway-sidebar-kicker px-2 pb-1.5 text-[9.5px] font-semibold tracking-[0.18em] uppercase">
                         Discover
                       </div>
                       <div className="space-y-0.5">
                         <button
                           type="button"
                           onClick={() => setInfoSheet('about')}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <Info className="w-4 h-4 text-emerald-300/80 shrink-0" />
                           <span>About LeeWay</span>
@@ -1772,7 +1824,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setInfoSheet('included')}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <Box className="w-4 h-4 text-emerald-300/80 shrink-0" />
                           <span>What&apos;s Included</span>
@@ -1780,7 +1832,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setReferenceAtlasOpen(true)}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <span className="flex items-center gap-2.5">
                             <Layers className="w-4 h-4 text-emerald-300/80 shrink-0" />
@@ -1791,7 +1843,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setInfoSheet('how')}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <Share2 className="w-4 h-4 text-emerald-300/80 shrink-0" />
                           <span>How It Works</span>
@@ -1799,7 +1851,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setInfoSheet('support')}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
+                          className="leeway-sidebar-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-white transition-colors"
                         >
                           <Headphones className="w-4 h-4 text-emerald-300/80 shrink-0" />
                           <span>Customer Support</span>
@@ -1807,22 +1859,23 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="h-px bg-emerald-300/15 mx-1" />
+                    <div className="leeway-sidebar-divider" />
 
                     {/* SYSTEM */}
-                    <div>
+                    <div className="leeway-sidebar-section leeway-sidebar-system">
                       <button
                         type="button"
                         onClick={() => setSettingsOpen(true)}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-amber-200 transition-colors"
+                        className="leeway-sidebar-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-emerald-100/85 hover:bg-emerald-950/70 hover:text-amber-200 transition-colors"
                       >
                         <span className="flex items-center gap-2.5">
                           <SlidersHorizontal className="w-4 h-4 text-emerald-300/80 shrink-0" />
                           <span>Settings</span>
                         </span>
-                        <span className="text-[10px] text-amber-300/85 capitalize">{timePhase}</span>
+                        <span className="leeway-time-pill"><Moon className="w-3 h-3" />{timePhase}</span>
                       </button>
                     </div>
+                    <div className="leeway-sidebar-bottom-crest" aria-hidden="true"><span>∞</span></div>
                   </div>
                 </aside>
               )
@@ -2157,7 +2210,7 @@ export default function App() {
           )}
 
           {!previewMode && hasArrived && rightOpen && (
-            studioMode ? (
+            creatorStudioAccess && studioMode ? (
               <div className="pointer-events-auto h-full rounded-2xl overflow-hidden border border-emerald-400/30 shadow-2xl flex flex-col">
                 <PropertiesPanel
                   isOpen={true}
@@ -2178,7 +2231,10 @@ export default function App() {
                   onReopenSavedWorld={handleReopenSavedWorld}
                   onExportWorldJson={handleExportWorldJson}
                   onResetWorldToCanonical={handleResetWorldToCanonical}
-                  onOpenNewWorldModal={(nested) => setWorldModalState({ open: true, nested })}
+                  onOpenNewWorldModal={(nested) => {
+                    if (!creatorStudioAccess) return;
+                    setWorldModalState({ open: true, nested });
+                  }}
                   onSwitchWorld={handleSwitchWorld}
                 />
               </div>
@@ -2244,25 +2300,31 @@ export default function App() {
                   <div className="flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                     <span className="font-display text-[10.5px] font-bold tracking-[0.16em] text-amber-200 uppercase">
-                      {isMotherboard ? 'WHAT IS LEEWAY?' : 'WORLD CAPABILITY'}
+                      {isMotherboard ? 'WHAT IS LEEWAY?' : 'WORLD OVERVIEW'}
                     </span>
                   </div>
                   <p className="text-[11.5px] text-emerald-100/85 leading-relaxed">
                     {isMotherboard
-                      ? 'An integrated universe of 24 worlds, orbiting celestial spheres, Dual GPU motherboard architecture, and interactive AI tools.'
-                      : activeWorld.productInfo}
+                      ? 'Explore the 3D motherboard and connected worlds. This public website is read-only; creator tools are reserved for the Creator Master Tablet and provisioned private worlds.'
+                      : `${activeWorld.id === 'personal-universe-world' ? 'Personal-universe concept preview.' : activeWorld.subtitle} This public view is read-only. Creator Studio access is reserved for the Creator Master Tablet and provisioned private worlds.`}
                   </p>
                 </div>
 
                 <button
                   type="button"
+                  disabled={!isMotherboard && !creatorStudioAccess}
                   onClick={() =>
                     isMotherboard ? setExploreDrawerOpen(true) : openCreatorStudio()
                   }
-                  className="w-full py-2.5 px-4 rounded-full text-sm font-bold leeway-gold-btn flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
+                  title={isMotherboard ? 'Explore all worlds' : 'Creator Studio is available only in the Master Tablet or an owner-authorized personal world'}
+                  className={`w-full py-2.5 px-4 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    isMotherboard
+                      ? 'leeway-gold-btn'
+                      : 'leeway-button-locked cursor-not-allowed'
+                  }`}
                 >
-                  <span>{isMotherboard ? 'Explore All 29 Worlds' : 'Edit in Creator Studio'}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>{isMotherboard ? `Explore All ${worlds.length} Worlds` : 'Creator Studio · Private'}</span>
+                  {isMotherboard ? <ArrowRight className="w-4 h-4" /> : <LockKeyhole className="w-4 h-4" />}
                 </button>
               </aside>
             )
@@ -2271,26 +2333,40 @@ export default function App() {
 
         {/* BOTTOM FULL-WIDTH FLOATING ECOSYSTEM FOOTER BAR */}
         {!previewMode && (
-          <footer className="pointer-events-auto mx-3.5 mb-2.5 px-5 py-2.5 rounded-2xl bg-[#04100d]/92 border border-sky-400/30 shadow-[0_0_24px_rgba(56,189,248,0.16)] flex items-center justify-between gap-4 shrink-0">
-            <div className="flex items-center gap-3.5 shrink-0">
-              <LeeWayMedallion size={38} />
-              <span className="font-display text-sm sm:text-base font-extrabold tracking-[0.12em] text-white uppercase whitespace-nowrap">
-                LEEWAY SOVEREIGN ECOSYSTEM<span className="text-[10px] align-super">®</span>
+          <footer className="leeway-shell-footer pointer-events-auto mx-3.5 mb-2.5 px-3 sm:px-5 py-2.5 shrink-0">
+            <svg className="leeway-circuit-trim" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="footerCircuitGold" x1="0" x2="1">
+                  <stop offset="0" stopColor="#95651d" />
+                  <stop offset="0.5" stopColor="#f4d276" />
+                  <stop offset="1" stopColor="#8e611e" />
+                </linearGradient>
+              </defs>
+              <path d="M18 48 Q18 18 48 18 H386 L410 8 H480 L500 22 H700 L720 8 H790 L814 18 H1152 Q1182 18 1182 48 V70 Q1182 88 1152 88 H812 L790 96 H720 L700 82 H500 L480 96 H410 L386 88 H48 Q18 88 18 70 Z" />
+              <path d="M24 50 Q24 24 50 24 H382 L408 14 H476 L496 28 H704 L724 14 H792 L818 24 H1150 Q1176 24 1176 50 M24 68 Q24 82 50 82 H384 L410 90 H478 L498 76 H702 L722 90 H790 L816 82 H1150 Q1176 82 1176 68" />
+              <path className="leeway-circuit-accent" d="M438 26 L454 38 H746 L762 26 M440 75 L456 62 H744 L760 75 M36 60 H92 L104 72 H184 M1164 60 H1108 L1096 72 H1016" />
+              <circle cx="60" cy="33" r="3" />
+              <circle cx="1140" cy="33" r="3" />
+              <circle className="leeway-circuit-dot" cx="600" cy="12" r="3" />
+            </svg>
+            <div className="leeway-footer-brand">
+              <LeeWayMedallion size={34} />
+              <span className="hidden lg:block font-display text-xs font-extrabold tracking-[0.1em] text-white uppercase whitespace-nowrap">
+                LEEWAY SOVEREIGN ECOSYSTEM<span className="text-[9px] align-super">®</span>
               </span>
             </div>
-
-            <span className="hidden lg:block w-px h-5 bg-amber-300/35" />
-
-            <div className="hidden sm:flex items-center gap-2.5 text-xs sm:text-sm font-bold tracking-[0.2em] text-emerald-300 uppercase whitespace-nowrap">
-              <span className="text-base leading-none">∞</span>
-              <span>A WORLD IN WORLDS</span>
-              <span className="text-base leading-none">∞</span>
+            <div className="leeway-footer-center">
+              <span className="leeway-footer-infinity" aria-hidden="true">∞</span>
+              <span className="leeway-world-title text-[10px] sm:text-xs font-bold tracking-[0.12em] sm:tracking-[0.2em] uppercase whitespace-nowrap">
+                A WORLD IN WORLDS
+              </span>
+              <span className="hidden sm:block text-[8px] font-semibold tracking-[0.2em] text-emerald-100/55 uppercase">
+                Public exploration · Read only
+              </span>
             </div>
-
-            <span className="hidden lg:block w-px h-5 bg-amber-300/35" />
-
-            <div className="hidden md:block text-xs font-semibold tracking-[0.08em] text-emerald-100/80 truncate">
-              Powered by Leeway Innovations — A Leeway Industries Product
+            <div className="leeway-footer-watermark">
+              Powered by Leeway Innovations
+              <span>— A Leeway Industries Product</span>
             </div>
           </footer>
         )}
@@ -2542,7 +2618,7 @@ export default function App() {
                   LeeWay Industries — Visual Overview & Reference Atlas
                 </h2>
                 <p className="text-xs text-emerald-200/75">
-                  Every approved artwork paired directly with its interactive 3D Sovereign World and Creator Studio tools
+                  Explore the public 3D Sovereign Worlds. Creator tools are reserved for the Creator Master Tablet and provisioned private worlds.
                 </p>
               </div>
               <button
@@ -2683,18 +2759,12 @@ export default function App() {
       {/* Digital Citizen ID Card, Mechanical Android Model Card & Live Autonomous Actor Card */}
       <EntityIdCardModal
         record={inspectedEntityRecord}
+        catalogSpec={inspectedEntityRecord ? catalogMap.get(inspectedEntityRecord.catalogAssetId) ?? null : null}
         autonomousActor={inspectedAutonomousActor}
         worldName={activeWorld.name}
         onClose={() => {
           setInspectedEntityId(null);
           setInspectedAutonomousActor(null);
-        }}
-        onOpenInStudio={(instanceId) => {
-          setInspectedAutonomousActor(null);
-          setSelectedInstanceId(instanceId);
-          setStudioMode(true);
-          setLeftOpen(true);
-          setRightOpen(true);
         }}
         onSummonAgentLee={() => {
           setInspectedEntityId(null);
@@ -2703,6 +2773,18 @@ export default function App() {
           viewportRef.current?.focusCameraPreset('agent_lee');
         }}
       />
+      {creatorStudioAccess && (
+        <CinematicStudio
+          isOpen={cinematicStudioOpen}
+          sequence={LW01_YOUR_WORLD_SEQUENCE}
+          onClose={() => setCinematicStudioOpen(false)}
+          onApplyKeyframe={(position, target, fieldOfView) =>
+            viewportRef.current?.applyCinematicKeyframe({ position, target, fieldOfView })
+          }
+          onCaptureFrame={() => viewportRef.current?.captureScreenshot() ?? null}
+          onRestoreCamera={() => viewportRef.current?.focusCameraPreset('overview')}
+        />
+      )}
     </div>
   );
 }

@@ -16,9 +16,29 @@ const _vB = new THREE.Vector3();
 const _vC = new THREE.Vector3();
 const _vDir = new THREE.Vector3();
 
+function addSelectionCollider(root: THREE.Group, actorId: string, radius: number, height: number): THREE.Mesh {
+  const collider = new THREE.Mesh(
+    new THREE.CapsuleGeometry(radius, Math.max(0.4, height - radius * 2), 6, 12),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      colorWrite: false,
+    })
+  );
+  collider.name = `SelectionCollider_${actorId}`;
+  collider.position.y = height * 0.48;
+  collider.userData.autonomousActorId = actorId;
+  collider.visible = true;
+  collider.renderOrder = -1;
+  root.add(collider);
+  return collider;
+}
+
 export type AutonomousActorKind =
   | 'agent_lee'
   | 'citizen'
+  | 'android_llm'
   | 'security_bot'
   | 'medic_bot'
   | 'data_vehicle'
@@ -106,6 +126,12 @@ export interface AutonomousActorInspection {
   kind: AutonomousActorKind;
   name: string;
   role: string;
+  entityClassification?: 'Synthetic Light-Being Citizen' | 'Android LLM' | 'Specialized Robotics' | 'Agent Lee';
+  homeWorld?: string;
+  department?: string;
+  authorizedSkills?: string[];
+  communicationAvailability?: 'SCRIPTED_ONLY' | 'SIMULATION_ONLY' | 'MODEL_UNAVAILABLE';
+  persistentId?: string;
   badgeCode: string;
   accentColor: string;
   statusLabel: string;
@@ -131,6 +157,7 @@ interface StreetNode {
   isPortal?: boolean;
   portalWorldId?: string;
   portalWorldName?: string;
+  portalFacingY?: number;
   isBuildingSite?: boolean;
   buildingName?: string;
   needsAlignment?: boolean;
@@ -159,6 +186,7 @@ interface StreetGraph {
   nodes: StreetNode[];
   edges: StreetEdge[];
   edgeWidthMap: Map<string, number>;
+  pedestrianOnlyEdgeKeys: Set<string>;
   portalNodeIds: number[];
   buildingNodeIds: number[];
   roadGroup: THREE.Group;
@@ -191,6 +219,10 @@ export function isPointClearOfPlannedRoads(
   const dist = Math.hypot(x, z);
 
   if (isHubWorld) {
+    // Keep procedural buildings and landscaping outside the GPU installation footprint.
+    if (Math.abs(x + 31.5) < 18.5 + footprintRadius && Math.abs(z - 48.0) < 8.2 + footprintRadius) {
+      return false;
+    }
     // Central CPU + Inner Circle corridor (R = 12.4)
     if (dist < 14.8 + footprintRadius) return false;
     // Stay strictly inside Outer Perimeter Highway (±59.5)
@@ -236,6 +268,10 @@ type CitizenState =
   | 'approaching_lee'
   | 'receiving_briefing'
   | 'traveling_to_task'
+  | 'traveling_to_portal'
+  | 'portal_entering'
+  | 'portal_transit'
+  | 'portal_arriving'
   | 'traveling_home'
   | 'entering_building'
   | 'inside_building'
@@ -248,6 +284,14 @@ type CitizenState =
   | 'aboard_pill';
 
 type CitizenTaskType = 'repair' | 'realign' | 'transport' | 'build' | 'demolish' | 'road_work';
+
+interface ActorNightAppearance {
+  eyeMaterial: THREE.MeshStandardMaterial;
+  glowMaterials: THREE.MeshStandardMaterial[];
+  glowBaseIntensities: number[];
+  spotlight: THREE.SpotLight | null;
+  beamMaterial: THREE.MeshBasicMaterial | null;
+}
 
 interface RoamingCitizen {
   id: string;
@@ -266,6 +310,7 @@ interface RoamingCitizen {
   rightArm: THREE.Object3D;
   cargoMesh: THREE.Object3D;
   workRing: THREE.Object3D;
+  nightAppearance: ActorNightAppearance;
   plumbob: THREE.Mesh;
   doorPortalRing: THREE.Mesh;
   homeDest: BuildingDestination;
@@ -296,6 +341,12 @@ interface RoamingCitizen {
   lastCheckX: number;
   lastCheckZ: number;
   stuckTimer: number;
+  portalCooldown: number;
+  portalRouteTargetNode: number | null;
+  targetPortalWorld: string | null;
+  targetPortalWorldId: string | null;
+  portalTimer: number;
+  portalEntryY: number;
 }
 
 type AgentLeeMode =
@@ -344,11 +395,25 @@ interface RoamingAgentLee {
   rayRingMat: THREE.MeshBasicMaterial;
 }
 
-type BotState = 'patrolling' | 'interacting' | 'walking_to_lee' | 'reporting_to_lee' | 'portal_transit';
+type BotState =
+  | 'patrolling'
+  | 'interacting'
+  | 'walking_to_lee'
+  | 'reporting_to_lee'
+  | 'portal_entering'
+  | 'portal_transit'
+  | 'portal_arriving';
 
 interface PatrolBot {
   id: string;
   kind: 'security_bot' | 'medic_bot';
+  entityClassification?: 'android_llm';
+  androidProfile?: {
+    modelFamily: string;
+    provider: string;
+    version: string;
+    availability: 'MODEL_UNAVAILABLE';
+  };
   name: string;
   badgeCode: string;
   accentHex: string;
@@ -359,6 +424,7 @@ interface PatrolBot {
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
   emblemBeacon: THREE.Object3D;
+  nightAppearance: ActorNightAppearance;
   currentNode: number;
   targetNode: number;
   edgeProgress: number;
@@ -367,6 +433,10 @@ interface PatrolBot {
   stateTimer: number;
   targetCitizenId: string | null;
   targetPortalWorld: string | null;
+  targetPortalWorldId: string | null;
+  portalRouteTargetNode: number | null;
+  portalTimer: number;
+  portalEntryY: number;
   actionCount: number;
   lastReport: string;
   walkPhase: number;
@@ -378,6 +448,36 @@ interface PatrolBot {
   lastCheckX: number;
   lastCheckZ: number;
   stuckTimer: number;
+}
+
+interface StargateArrival {
+  id: string;
+  sourceWorldId: string;
+  sourceWorldName: string;
+  destinationWorldName: string;
+  actorKind: 'citizen' | 'security_bot' | 'medic_bot';
+  name: string;
+  accentHex: string;
+  createdAt: number;
+}
+
+const pendingStargateArrivals = new Map<string, StargateArrival[]>();
+const STARGATE_ENTRY_DURATION = 1.15;
+const STARGATE_ARRIVAL_DURATION = 1.1;
+
+function enqueueStargateArrival(destinationWorldId: string, arrival: StargateArrival) {
+  const queue = pendingStargateArrivals.get(destinationWorldId) ?? [];
+  queue.push(arrival);
+  pendingStargateArrivals.set(destinationWorldId, queue);
+}
+
+function worldDisplayName(worldId: string): string {
+  if (worldId === 'motherboard-district') return 'Sovereign Motherboard';
+  return worldId
+    .replace(/-world$/, '')
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
 }
 
 interface DataTraveler {
@@ -1481,6 +1581,83 @@ function tagActorTree(root: THREE.Object3D, actorId: string) {
   });
 }
 
+function createActorNightAppearance(
+  root: THREE.Group,
+  eyeMaterial: THREE.MeshStandardMaterial,
+  glowMaterials: THREE.MeshStandardMaterial[],
+  colorHex: string,
+  hasFlashlight: boolean,
+  emitterPosition: [number, number, number]
+): ActorNightAppearance {
+  const emitterMaterial = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    emissive: colorHex,
+    emissiveIntensity: 0.65,
+    metalness: 0.35,
+    roughness: 0.18,
+  });
+  const emitter = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), emitterMaterial);
+  emitter.position.set(...emitterPosition);
+  root.add(emitter);
+  glowMaterials.push(emitterMaterial);
+
+  let spotlight: THREE.SpotLight | null = null;
+  let beamMaterial: THREE.MeshBasicMaterial | null = null;
+  if (hasFlashlight) {
+    spotlight = new THREE.SpotLight(colorHex, 0, 8, Math.PI / 8, 0.82, 1.6);
+    spotlight.position.set(...emitterPosition);
+    spotlight.castShadow = false;
+    spotlight.target.position.set(
+      emitterPosition[0] + 0.05,
+      emitterPosition[1] - 0.18,
+      emitterPosition[2] + 7
+    );
+    root.add(spotlight, spotlight.target);
+
+    beamMaterial = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(0.62, 4.6, 12, 1, true), beamMaterial);
+    beam.rotation.x = -Math.PI / 2;
+    beam.position.set(emitterPosition[0] + 0.05, emitterPosition[1] - 0.08, emitterPosition[2] + 2.3);
+    root.add(beam);
+  }
+
+  return {
+    eyeMaterial,
+    glowMaterials,
+    glowBaseIntensities: glowMaterials.map((material) => material.emissiveIntensity),
+    spotlight,
+    beamMaterial,
+  };
+}
+
+function updateActorNightAppearance(
+  appearance: ActorNightAppearance,
+  nightFactor: number,
+  elapsed: number
+) {
+  const pulse = 0.82 + (Math.sin(elapsed * 3.2) + 1) * 0.09;
+  appearance.glowMaterials.forEach((material, index) => {
+    const nightBoost = index === 0 ? 1.25 : index === 2 ? 3.5 : 0.85;
+    material.emissiveIntensity =
+      appearance.glowBaseIntensities[index] * (1 + nightFactor * nightBoost) * pulse;
+  });
+  appearance.eyeMaterial.emissiveIntensity = (0.9 + nightFactor * 2.8) * pulse;
+  if (appearance.spotlight) {
+    appearance.spotlight.intensity = nightFactor * 2.4 * pulse;
+  }
+  if (appearance.beamMaterial) {
+    appearance.beamMaterial.opacity = nightFactor * 0.12 * pulse;
+  }
+}
+
 /**
  * VIBRANT GLOWING DIGITAL CITIZEN RIG — Supports BOTH Digital Citizen Archetypes:
  *  1. 'ribbon_spiral': Luminous glowing colorful helical-filament Light Beings (now walking with articulated stride!)
@@ -1490,7 +1667,8 @@ function tagActorTree(root: THREE.Object3D, actorId: string) {
 function createHollowLightBeingRig(
   actorId: string,
   colorHex: string,
-  style: 'ribbon_spiral' | 'hollow_neural' = 'hollow_neural'
+  style: 'ribbon_spiral' | 'hollow_neural' = 'hollow_neural',
+  hasFlashlight = false
 ): {
   root: THREE.Group;
   headPivot: THREE.Object3D;
@@ -1501,6 +1679,7 @@ function createHollowLightBeingRig(
   halo: THREE.Object3D;
   cargoMesh: THREE.Object3D;
   workRing: THREE.Object3D;
+  nightAppearance: ActorNightAppearance;
 } {
   const root = new THREE.Group();
   root.scale.setScalar(1.0);
@@ -1605,11 +1784,23 @@ function createHollowLightBeingRig(
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 14), shellMat);
   head.scale.set(0.92, 1.08, 0.96);
   head.position.y = 0.14;
+  const eyeMat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    emissive: colorHex,
+    emissiveIntensity: 0.9,
+    metalness: 0.22,
+    roughness: 0.16,
+  });
+  const eyeGeo = new THREE.SphereGeometry(0.035, 8, 6);
+  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+  leftEye.position.set(-0.072, 0.16, 0.164);
+  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+  rightEye.position.set(0.072, 0.16, 0.164);
   const headRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 8, 24), ribMat);
   headRing.position.y = 0.14;
   const mindCore = new THREE.Mesh(new THREE.SphereGeometry(0.074, 10, 8), ribMat);
   mindCore.position.y = 0.15;
-  headPivot.add(head, headRing, mindCore);
+  headPivot.add(head, headRing, mindCore, leftEye, rightEye);
   if (style === 'hollow_neural') {
     const headWire = new THREE.Mesh(new THREE.SphereGeometry(0.195, 10, 8), wireMat);
     headWire.scale.set(0.92, 1.08, 0.96);
@@ -1673,8 +1864,27 @@ function createHollowLightBeingRig(
   workRing.visible = false;
   root.add(workRing);
 
+  const nightAppearance = createActorNightAppearance(
+    root,
+    eyeMat,
+    [shellMat, ribMat, eyeMat],
+    colorHex,
+    hasFlashlight,
+    [0.3, 1.08, 0.22]
+  );
   tagActorTree(root, actorId);
-  return { root, headPivot, leftLeg, rightLeg, leftArm, rightArm, halo, cargoMesh, workRing };
+  return {
+    root,
+    headPivot,
+    leftLeg,
+    rightLeg,
+    leftArm,
+    rightArm,
+    halo,
+    cargoMesh,
+    workRing,
+    nightAppearance,
+  };
 }
 
 /**
@@ -1886,7 +2096,8 @@ function createUniqueSovereignAgentLeeRig(actorId: string): {
  */
 function createHumanoidBotRig(
   actorId: string,
-  kind: 'security_bot' | 'medic_bot'
+  kind: 'security_bot' | 'medic_bot',
+  hasFlashlight = false
 ): {
   root: THREE.Group;
   headPivot: THREE.Object3D;
@@ -1895,12 +2106,15 @@ function createHumanoidBotRig(
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
   emblemBeacon: THREE.Object3D;
+  nightAppearance: ActorNightAppearance;
 } {
   const root = new THREE.Group();
   const isSecurity = kind === 'security_bot';
 
   const armorMat = new THREE.MeshStandardMaterial({
     color: isSecurity ? '#1e293b' : '#f1f5f9',
+    emissive: isSecurity ? '#075985' : '#047857',
+    emissiveIntensity: 0.28,
     metalness: isSecurity ? 0.84 : 0.42,
     roughness: isSecurity ? 0.24 : 0.26,
   });
@@ -2010,7 +2224,12 @@ function createHumanoidBotRig(
   head.position.y = 0.14;
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, 0.06), accentMat);
   visor.position.set(0, 0.16, 0.15);
-  headPivot.add(head, visor);
+  const eyeGeo = new THREE.SphereGeometry(0.033, 8, 6);
+  const leftEye = new THREE.Mesh(eyeGeo, accentMat);
+  leftEye.position.set(-0.075, 0.16, 0.18);
+  const rightEye = new THREE.Mesh(eyeGeo, accentMat);
+  rightEye.position.set(0.075, 0.16, 0.18);
+  headPivot.add(head, visor, leftEye, rightEye);
   root.add(neck, headPivot);
 
   // Articulated Robotic Arms
@@ -2030,8 +2249,16 @@ function createHumanoidBotRig(
   const leftArm = makeArm(-0.37);
   const rightArm = makeArm(0.37);
 
+  const nightAppearance = createActorNightAppearance(
+    root,
+    accentMat,
+    [accentMat, trimMat, armorMat],
+    isSecurity ? '#38bdf8' : '#10b981',
+    hasFlashlight,
+    [0.42, 0.88, 0.25]
+  );
   tagActorTree(root, actorId);
-  return { root, headPivot, leftLeg, rightLeg, leftArm, rightArm, emblemBeacon };
+  return { root, headPivot, leftLeg, rightLeg, leftArm, rightArm, emblemBeacon, nightAppearance };
 }
 
 /**
@@ -2308,6 +2535,7 @@ function buildOrganicStreetNetwork(
   const nodes: StreetNode[] = [];
   const rawEdges: StreetEdge[] = [];
   const edgeWidthMap = new Map<string, number>();
+  const pedestrianOnlyEdgeKeys = new Set<string>();
   const roadGroup = new THREE.Group();
   roadGroup.name = 'OrganicStreetNetwork';
 
@@ -2329,6 +2557,7 @@ function buildOrganicStreetNetwork(
           nodes[i].isPortal = true;
           nodes[i].portalWorldId = meta.portalWorldId;
           nodes[i].portalWorldName = meta.portalWorldName;
+          nodes[i].portalFacingY = meta.portalFacingY;
         }
         if (meta?.isBuildingSite) {
           nodes[i].isBuildingSite = true;
@@ -2379,15 +2608,33 @@ function buildOrganicStreetNetwork(
     }
   };
 
+  const connectPedestrianOnly = (a: number, b: number) => {
+    if (a === b) return;
+    if (!nodes[a].neighbors.includes(b)) nodes[a].neighbors.push(b);
+    if (!nodes[b].neighbors.includes(a)) nodes[b].neighbors.push(a);
+    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+    pedestrianOnlyEdgeKeys.add(key);
+    edgeWidthMap.set(key, 0);
+  };
+
   // Wire a closed planar ring cleanly
   const buildRing = (
     coords: [number, number][],
     tier: RoadTier,
-    nodeMeta?: (idx: number) => Partial<StreetNode>
+    nodeMeta?: (idx: number) => Partial<StreetNode>,
+    edgeWaypoints?: Map<number, [number, number][]>
   ): number[] => {
     const ids = coords.map(([x, z], idx) => addNode(x, z, nodeMeta ? nodeMeta(idx) : undefined));
     for (let i = 0; i < ids.length; i++) {
-      connectDirect(ids[i], ids[(i + 1) % ids.length], tier);
+      const waypoints = edgeWaypoints?.get(i);
+      if (!waypoints?.length) {
+        connectDirect(ids[i], ids[(i + 1) % ids.length], tier);
+        continue;
+      }
+      const route = [ids[i], ...waypoints.map(([x, z]) => addNode(x, z)), ids[(i + 1) % ids.length]];
+      for (let point = 0; point < route.length - 1; point++) {
+        connectDirect(route[point], route[point + 1], tier);
+      }
     }
     return ids;
   };
@@ -2468,17 +2715,22 @@ function buildOrganicStreetNetwork(
       [col, col],
       [19.5, col],
       [0, col],
-      [-19.5, col],
-      [-col, col],
+      [-10.5, col],
+      [-52.5, 38.5],
       [-col, 19.5],
       [-col, 0],
       [-col, -19.5],
       [-col, -col],
       [-19.5, -col],
     ];
-    buildRing(collectorCoords, 'regular', (idx) => ({
-      control: idx % 4 === 0 ? 'traffic_light' : idx % 2 === 0 ? 'stop_sign' : 'none',
-    }));
+    buildRing(
+      collectorCoords,
+      'regular',
+      (idx) => ({
+        control: idx % 4 === 0 ? 'traffic_light' : idx % 2 === 0 ? 'stop_sign' : 'none',
+      }),
+      new Map([[9, [[-10.5, 38.5]]]])
+    );
 
     // 4. OUTER MOTHERBOARD PERIMETER HIGHWAY (±59.5 — 24 exact vertices matching every connector!)
     const perimeterCoords: [number, number][] = [
@@ -2495,8 +2747,10 @@ function buildOrganicStreetNetwork(
       [col, edge],
       [19.5, edge],
       [0, edge],
+      [-10.5, edge],
       [-19.5, edge],
       [-col, edge],
+      [-52.5, edge],
       [-edge, edge],
       [-edge, col],
       [-edge, 19.5],
@@ -2521,26 +2775,54 @@ function buildOrganicStreetNetwork(
     // 6. FOUR DIAGONAL PARKWAYS + CLOSED LOCAL BLOCK CONNECTORS (ZERO DEAD ENDS!)
     for (const sx of [-1, 1] as const) {
       for (const sz of [-1, 1] as const) {
-        // Exact 45° diagonal connecting Inner Circle -> Mid Beltway -> Collector Corner -> Outer Corner
-        buildChain(
-          [
-            [sx * dIn, sz * dIn],
-            [sx * dMid, sz * dMid],
-            [sx * col, sz * col],
-            [sx * edge, sz * edge],
-          ],
-          'regular'
-        );
+        if (sx === -1 && sz === 1) {
+          // The north-west diagonal detours around the GPU footprint and rejoins the perimeter.
+          buildChain(
+            [
+              [-dIn, dIn],
+              [-dMid, dMid],
+              [-23.335, 38.5],
+              [-52.5, 38.5],
+              [-52.5, edge],
+              [-edge, edge],
+            ],
+            'regular'
+          );
+        } else {
+          buildChain(
+            [
+              [sx * dIn, sz * dIn],
+              [sx * dMid, sz * dMid],
+              [sx * col, sz * col],
+              [sx * edge, sz * edge],
+            ],
+            'regular'
+          );
+        }
         // Exact vertical local avenue x = ±19.5 (Mid Beltway -> Collector Square -> Outer Perimeter)
-        buildChain(
-          [
-            [sx * 19.5, sz * c19],
-            [sx * 19.5, sz * col],
-            [sx * 19.5, sz * edge],
-          ],
-          'local',
-          (idx) => (idx === 1 ? { control: 'stop_sign' } : {})
-        );
+        if (sx === -1 && sz === 1) {
+          buildChain(
+            [
+              [-19.5, c19],
+              [-19.5, 38.5],
+              [-10.5, 38.5],
+              [-10.5, col],
+              [-10.5, edge],
+            ],
+            'local',
+            (idx) => (idx === 3 ? { control: 'stop_sign' } : {})
+          );
+        } else {
+          buildChain(
+            [
+              [sx * 19.5, sz * c19],
+              [sx * 19.5, sz * col],
+              [sx * 19.5, sz * edge],
+            ],
+            'local',
+            (idx) => (idx === 1 ? { control: 'stop_sign' } : {})
+          );
+        }
         // Exact horizontal local avenue z = ±19.5 (Mid Beltway -> Collector Square -> Outer Perimeter)
         buildChain(
           [
@@ -2551,9 +2833,13 @@ function buildOrganicStreetNetwork(
           'local',
           (idx) => (idx === 1 ? { control: 'stop_sign' } : {})
         );
-        // Outer corner extensions from Collector (±46, ±46) cleanly to Outer Perimeter (±59.5)
-        buildChain([[sx * col, sz * col], [sx * col, sz * edge]], 'regular');
-        buildChain([[sx * col, sz * col], [sx * edge, sz * col]], 'regular');
+        if (sx === -1 && sz === 1) {
+          buildChain([[-52.5, 38.5], [-edge, col]], 'regular');
+        } else {
+          // Outer corner extensions from Collector (±46, ±46) cleanly to Outer Perimeter (±59.5)
+          buildChain([[sx * col, sz * col], [sx * col, sz * edge]], 'regular');
+          buildChain([[sx * col, sz * col], [sx * edge, sz * col]], 'regular');
+        }
       }
     }
   } else {
@@ -2649,17 +2935,51 @@ function buildOrganicStreetNetwork(
       o.catalogAssetId !== 'traffic-signal-gantry' &&
       o.catalogAssetId !== 'digital-light-being' &&
       o.catalogAssetId !== 'agent-lee-entity' &&
-      o.catalogAssetId !== 'mechanical-android-model'
+      o.catalogAssetId !== 'mechanical-android-model' &&
+      o.catalogAssetId !== 'sovereign-world-dome'
   );
 
   groundObjects.forEach((rec) => {
     const ox = rec.position[0];
     const oz = rec.position[2];
-    const isPortal =
-      rec.interaction.type === 'enter_world' && Boolean(rec.interaction.targetWorldId);
+    const isPhysicalPortal =
+      (rec.catalogAssetId === 'dimensional-portal-ring' ||
+        rec.catalogAssetId === 'dimensional-gateway-arch') &&
+      rec.interaction.type === 'enter_world' &&
+      Boolean(rec.interaction.targetWorldId);
     const offGrid =
       Math.abs(rec.position[0] - Math.round(rec.position[0])) > 0.18 ||
       Math.abs(rec.position[2] - Math.round(rec.position[2])) > 0.18;
+
+    if (isPhysicalPortal) {
+      const portalId = addNode(
+        ox,
+        oz,
+        {
+          label: rec.name,
+          isPortal: true,
+          portalWorldId: rec.interaction.targetWorldId,
+          portalWorldName: rec.interaction.label || rec.name,
+          portalFacingY: rec.rotation[1],
+        },
+        0.25
+      );
+      let nearestRoadId = -1;
+      let nearestRoadDistance = Infinity;
+      for (let i = 0; i < nodes.length; i++) {
+        if (i === portalId || nodes[i].isPortal) continue;
+        const distance = nodes[i].pos.distanceTo(nodes[portalId].pos);
+        if (distance < nearestRoadDistance) {
+          nearestRoadDistance = distance;
+          nearestRoadId = i;
+        }
+      }
+      if (nearestRoadId >= 0 && nearestRoadDistance <= 8.5) {
+        connectPedestrianOnly(nearestRoadId, portalId);
+        if (!portalNodeIds.includes(portalId)) portalNodeIds.push(portalId);
+      }
+      return;
+    }
 
     let nearestId = -1;
     let nearestDist = Infinity;
@@ -2671,24 +2991,17 @@ function buildOrganicStreetNetwork(
       }
     }
     if (nearestId >= 0) {
-      if (isPortal) {
-        nodes[nearestId].isPortal = true;
-        nodes[nearestId].portalWorldId = rec.interaction.targetWorldId;
-        nodes[nearestId].portalWorldName = rec.interaction.label || rec.name;
-        if (!portalNodeIds.includes(nearestId)) portalNodeIds.push(nearestId);
-      } else {
-        nodes[nearestId].isBuildingSite = true;
-        nodes[nearestId].buildingName = rec.name;
-        nodes[nearestId].needsAlignment = offGrid;
-        if (!buildingNodeIds.includes(nearestId)) buildingNodeIds.push(nearestId);
-      }
+      nodes[nearestId].isBuildingSite = true;
+      nodes[nearestId].buildingName = rec.name;
+      nodes[nearestId].needsAlignment = offGrid;
+      if (!buildingNodeIds.includes(nearestId)) buildingNodeIds.push(nearestId);
     }
   });
 
   // 8. Topological Guarantee: Verify 100% Connected Component & Zero Dead Ends (degree >= 2)
   if (nodes.length > 2) {
     for (let i = 0; i < nodes.length; i++) {
-      if (nodes[i].neighbors.length < 2) {
+      if (!nodes[i].isPortal && nodes[i].neighbors.length < 2) {
         let bestJ = -1;
         let bestD = Infinity;
         for (let j = 0; j < nodes.length; j++) {
@@ -3037,6 +3350,7 @@ function buildOrganicStreetNetwork(
     nodes,
     edges: rawEdges,
     edgeWidthMap,
+    pedestrianOnlyEdgeKeys,
     portalNodeIds,
     buildingNodeIds,
     roadGroup,
@@ -3185,6 +3499,36 @@ const CITIZEN_PROFILES: {
   { name: 'Elena Nova', archetype: 'Gold Infrastructure Steward', simsRole: 'Resident', color: '#fbbf24' },
 ];
 
+export function getWorldCivilizationProfile(worldId: string, index: number): {
+  homeWorld: string;
+  department: string;
+  authorizedSkills: string[];
+  roleModifier: string;
+} {
+  const profiles: Record<string, { homeWorld: string; department: string; authorizedSkills: string[]; roleModifier: string }> = {
+    'motherboard-district': { homeWorld: 'Sovereign Motherboard', department: 'Compute Infrastructure', authorizedSkills: ['Road navigation', 'Hardware orientation', 'Infrastructure inspection'], roleModifier: 'Infrastructure Specialist' },
+    'digital-brain-world': { homeWorld: 'Digital Brain World', department: 'Knowledge Architecture', authorizedSkills: ['Knowledge navigation', 'Learning-state explanation', 'Documentation guidance'], roleModifier: 'Knowledge Specialist' },
+    'leeway-gpu-forge-world': { homeWorld: 'LeeWay GPU Forge World', department: 'Parallel Compute', authorizedSkills: ['GPU world guidance', 'Rendering orientation', 'Compute pathway explanation'], roleModifier: 'Graphics Compute Specialist' },
+    'watch-win-sale-world': { homeWorld: 'Watch-Win-Sale World', department: 'Commerce & Promotions', authorizedSkills: ['Campaign orientation', 'Advertising-space guidance', 'Reward-program explanation'], roleModifier: 'Commerce Specialist' },
+    'hosting-cloud-world': { homeWorld: 'Hosting World', department: 'Hosting & Deployment', authorizedSkills: ['Domain guidance', 'Deployment orientation', 'Customer onboarding'], roleModifier: 'Hosting Specialist' },
+    'leeway-city-world': { homeWorld: 'LeeWay City', department: 'Civic Economy', authorizedSkills: ['City navigation', 'Business guidance', 'Public-services orientation'], roleModifier: 'Civic Guide' },
+    'farm-world': { homeWorld: 'LeeWay Farm', department: 'Agricultural Systems', authorizedSkills: ['Farm navigation', 'Environmental monitoring', 'Harvest route guidance'], roleModifier: 'Agricultural Specialist' },
+    'mountain-world': { homeWorld: 'LeeWay Mountain', department: 'Environmental Exploration', authorizedSkills: ['Terrain orientation', 'Sensor route guidance', 'Research-facility navigation'], roleModifier: 'Exploration Specialist' },
+    'town-world': { homeWorld: 'LeeWay Town', department: 'Community Commerce', authorizedSkills: ['Neighborhood navigation', 'Merchant guidance', 'Community services'], roleModifier: 'Community Specialist' },
+  };
+  const fallback = {
+    homeWorld: worldDisplayName(worldId),
+    department: 'Interconnected World Services',
+    authorizedSkills: ['World navigation', 'Visitor orientation', 'World-specific discovery'],
+    roleModifier: 'World Guide',
+  };
+  const profile = profiles[worldId] ?? fallback;
+  return {
+    ...profile,
+    authorizedSkills: profile.authorizedSkills.map((skill) => skill),
+  };
+}
+
 export class AutonomousEcosystemEngine {
   public readonly root: THREE.Group;
   private readonly worldId: string;
@@ -3202,6 +3546,8 @@ export class AutonomousEcosystemEngine {
   private readonly orbitalDestinations: { name: string; pos: THREE.Vector3 }[];
   private readonly homeDestinations: BuildingDestination[] = [];
   private readonly buildingDestinations: BuildingDestination[] = [];
+  private stargateArrivalCooldown = 0;
+  private persistenceTimer = 0;
 
   constructor(
     worldId: string,
@@ -3275,6 +3621,7 @@ export class AutonomousEcosystemEngine {
     //    Visits above Center -> Broadcasts World-Wide Rays -> Departs in Warp Beam -> Tours ALL Worlds & Motherboard -> Returns!
     const leeId = `auto-agent-lee-${worldId}`;
     const leeRig = createUniqueSovereignAgentLeeRig(leeId);
+    addSelectionCollider(leeRig.root, leeId, 0.85, 3.4);
     const hoverBaseY = isHubWorld ? 7.8 : 6.2;
     leeRig.root.position.set(0, hoverBaseY + 24, 0);
     this.root.add(leeRig.root);
@@ -3289,7 +3636,14 @@ export class AutonomousEcosystemEngine {
       depthWrite: false,
     });
     const warpBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.85, 2.35, 38, 16, 1, true),
+      new THREE.CylinderGeometry(
+        isHubWorld ? 0.28 : 0.85,
+        isHubWorld ? 0.75 : 2.35,
+        38,
+        16,
+        1,
+        true
+      ),
       warpBeamMat
     );
     warpBeam.position.set(0, 19, 0);
@@ -3437,7 +3791,6 @@ export class AutonomousEcosystemEngine {
     const totalCitizens = Math.max(baseCitizenCount, seededLightBeings.length + 4);
     const plumbobGeo = new THREE.OctahedronGeometry(0.15, 0);
     const doorPortalGeo = new THREE.RingGeometry(0.45, 0.72, 22);
-    doorPortalGeo.rotateX(-Math.PI / 2);
 
     for (let i = 0; i < totalCitizens; i++) {
       const seeded = seededLightBeings[i];
@@ -3449,7 +3802,8 @@ export class AutonomousEcosystemEngine {
       const style: 'ribbon_spiral' | 'hollow_neural' =
         seeded || i % 2 === 0 ? 'ribbon_spiral' : 'hollow_neural';
       const cid = `auto-citizen-${worldId}-${i}`;
-      const rig = createHollowLightBeingRig(cid, colorHex, style);
+      const rig = createHollowLightBeingRig(cid, colorHex, style, i % 2 === 0);
+      addSelectionCollider(rig.root, cid, 0.52, 2.8);
       const startNode = seeded
         ? this.pickNearestNodeTo(new THREE.Vector3(seeded.position[0], 0, seeded.position[2]))
         : Math.floor((i / totalCitizens) * nodeCount) % nodeCount;
@@ -3516,6 +3870,7 @@ export class AutonomousEcosystemEngine {
         rightArm: rig.rightArm,
         cargoMesh: rig.cargoMesh,
         workRing: rig.workRing,
+        nightAppearance: rig.nightAppearance,
         plumbob,
         doorPortalRing,
         homeDest,
@@ -3550,6 +3905,12 @@ export class AutonomousEcosystemEngine {
         lastCheckX: rig.root.position.x,
         lastCheckZ: rig.root.position.z,
         stuckTimer: 0,
+        portalCooldown: 24 + i * 5,
+        portalRouteTargetNode: null,
+        targetPortalWorld: null,
+        targetPortalWorldId: null,
+        portalTimer: 0,
+        portalEntryY: 0,
       };
       citizen.cargoMesh.visible = citizen.taskType === 'transport' || citizen.taskType === 'build';
       this.citizens.push(citizen);
@@ -3573,6 +3934,13 @@ export class AutonomousEcosystemEngine {
       this.spawnPatrolBot(kind, (kind === 'security_bot' ? secCount : medCount) + idx, nodeCount, {
         customName: rec.name,
         startNodeOverride: nearNode,
+        entityClassification: 'android_llm',
+        androidProfile: {
+          modelFamily: idx % 2 === 0 ? 'Mechanical Systems Android' : 'Mechanical Care Android',
+          provider: 'LeeWay Sovereign Architecture',
+          version: 'VISUAL PROFILE v1',
+          availability: 'MODEL_UNAVAILABLE',
+        },
       });
     });
 
@@ -3682,17 +4050,24 @@ export class AutonomousEcosystemEngine {
       this.planPillMission(pill, i % 3 === 0 ? 'landing' : 'flying_to_orbital');
       this.goldenPills.push(pill);
     }
+    this.persistCivilizationRegistry();
   }
 
   private spawnPatrolBot(
     kind: 'security_bot' | 'medic_bot',
     idx: number,
     nodeCount: number,
-    opts?: { customName?: string; startNodeOverride?: number }
+    opts?: {
+      customName?: string;
+      startNodeOverride?: number;
+      entityClassification?: 'android_llm';
+      androidProfile?: PatrolBot['androidProfile'];
+    }
   ) {
     const isSec = kind === 'security_bot';
     const bid = `auto-${kind}-${this.worldId}-${idx}`;
-    const rig = createHumanoidBotRig(bid, kind);
+    const rig = createHumanoidBotRig(bid, kind, idx % 2 === 0);
+    addSelectionCollider(rig.root, bid, 0.48, 2.6);
     const startNode =
       opts?.startNodeOverride !== undefined
         ? opts.startNodeOverride % nodeCount
@@ -3709,6 +4084,8 @@ export class AutonomousEcosystemEngine {
     this.bots.push({
       id: bid,
       kind,
+      entityClassification: opts?.entityClassification,
+      androidProfile: opts?.androidProfile,
       name:
         opts?.customName ??
         (isSec ? `Security Android Unit 0${idx + 1}` : `Health & Medic Android 0${idx + 1}`),
@@ -3721,6 +4098,7 @@ export class AutonomousEcosystemEngine {
       leftArm: rig.leftArm,
       rightArm: rig.rightArm,
       emblemBeacon: rig.emblemBeacon,
+      nightAppearance: rig.nightAppearance,
       currentNode: startNode,
       targetNode: nextNode,
       edgeProgress: initProgress,
@@ -3729,6 +4107,10 @@ export class AutonomousEcosystemEngine {
       stateTimer: 0,
       targetCitizenId: null,
       targetPortalWorld: null,
+      targetPortalWorldId: null,
+      portalRouteTargetNode: null,
+      portalTimer: 0,
+      portalEntryY: 0,
       actionCount: 0,
       lastReport: isSec
         ? 'Walking avenue beat — verifying citizen credentials on foot'
@@ -3743,6 +4125,14 @@ export class AutonomousEcosystemEngine {
       lastCheckZ: rig.root.position.z,
       stuckTimer: 0,
     });
+
+    const spawnedBot = this.bots[this.bots.length - 1];
+    if (idx === 0 && !opts?.customName && this.streetGraph.portalNodeIds.length > 0) {
+      const firstGate = this.streetGraph.portalNodeIds[0];
+      spawnedBot.portalRouteTargetNode = firstGate;
+      spawnedBot.targetNode = this.pickStepToward(startNode, firstGate);
+      spawnedBot.edgeProgress = 0;
+    }
   }
 
   private pickNextNode(current: number, avoid: number): number {
@@ -3797,6 +4187,186 @@ export class AutonomousEcosystemEngine {
     return this.pickNextNode(current, -1);
   }
 
+  private beginCitizenStargateEntry(cit: RoamingCitizen, node: StreetNode) {
+    if (!node.portalWorldId) return;
+    cit.state = 'portal_entering';
+    cit.targetPortalWorld = node.portalWorldName || worldDisplayName(node.portalWorldId);
+    cit.targetPortalWorldId = node.portalWorldId;
+    cit.portalTimer = 0;
+    cit.portalEntryY = cit.root.position.y;
+    cit.portalRouteTargetNode = null;
+    cit.root.position.copy(node.pos);
+    cit.root.rotation.y = node.portalFacingY ?? cit.root.rotation.y;
+    cit.taskTargetLabel = `Entering Stargate to ${cit.targetPortalWorld}`;
+    cit.doorPortalRing.visible = false;
+  }
+
+  private beginBotStargateEntry(bot: PatrolBot, node: StreetNode) {
+    if (!node.portalWorldId) return;
+    bot.state = 'portal_entering';
+    bot.targetPortalWorld = node.portalWorldName || worldDisplayName(node.portalWorldId);
+    bot.targetPortalWorldId = node.portalWorldId;
+    bot.portalTimer = 0;
+    bot.portalEntryY = bot.root.position.y;
+    bot.portalRouteTargetNode = null;
+    bot.root.position.copy(node.pos);
+    bot.root.rotation.y = node.portalFacingY ?? bot.root.rotation.y;
+    bot.lastReport = `Entering Stargate to ${bot.targetPortalWorld}`;
+  }
+
+  private getStargateArrivalNode(sourceWorldId: string): number | null {
+    if (this.streetGraph.portalNodeIds.length === 0) return null;
+    if (this.isHubWorld) {
+      const returnGate = this.streetGraph.portalNodeIds.find(
+        (id) => this.streetGraph.nodes[id].portalWorldId === sourceWorldId
+      );
+      if (returnGate !== undefined) return returnGate;
+    }
+    return this.streetGraph.portalNodeIds[0];
+  }
+
+  private processStargateArrivals(dt: number) {
+    this.stargateArrivalCooldown = Math.max(0, this.stargateArrivalCooldown - dt);
+    if (this.stargateArrivalCooldown > 0) return;
+
+    const queue = pendingStargateArrivals.get(this.worldId);
+    if (!queue?.length) return;
+    const readyIndex = queue.findIndex((arrival) => Date.now() - arrival.createdAt >= 1200);
+    if (readyIndex < 0) return;
+
+    const arrivalNode = this.getStargateArrivalNode(queue[readyIndex].sourceWorldId);
+    if (arrivalNode === null) return;
+
+    const [arrival] = queue.splice(readyIndex, 1);
+    this.stargateArrivalCooldown = 3.5 + Math.random() * 3.5;
+    if (queue.length === 0) pendingStargateArrivals.delete(this.worldId);
+
+    const node = this.streetGraph.nodes[arrivalNode];
+    if (arrival.actorKind === 'citizen') {
+      this.spawnStargateCitizen(arrival, arrivalNode);
+    } else {
+      this.spawnPatrolBot(arrival.actorKind, this.bots.length, this.streetGraph.nodes.length, {
+        customName: arrival.name,
+        startNodeOverride: arrivalNode,
+      });
+      const visitor = this.bots[this.bots.length - 1];
+      visitor.state = 'portal_arriving';
+      visitor.stateTimer = STARGATE_ARRIVAL_DURATION;
+      visitor.portalTimer = 0;
+      visitor.targetPortalWorld = arrival.sourceWorldName;
+      visitor.targetPortalWorldId = arrival.sourceWorldId;
+      visitor.currentNode = arrivalNode;
+      visitor.targetNode = this.pickNextNode(arrivalNode, -1);
+      visitor.edgeProgress = 0;
+      visitor.root.visible = true;
+      visitor.root.position.set(node.pos.x, 2.2, node.pos.z);
+      visitor.root.scale.setScalar(0.08);
+      visitor.root.rotation.y = node.portalFacingY ?? visitor.root.rotation.y;
+      visitor.lastReport = `Arriving from ${arrival.sourceWorldName} through a Stargate`;
+    }
+  }
+
+  private spawnStargateCitizen(arrival: StargateArrival, nodeId: number) {
+    const index = this.citizens.length;
+    const profile = CITIZEN_PROFILES[index % CITIZEN_PROFILES.length];
+    const style: 'ribbon_spiral' | 'hollow_neural' =
+      index % 2 === 0 ? 'ribbon_spiral' : 'hollow_neural';
+    const id = `stargate-citizen-${arrival.id}`;
+    const colorHex = arrival.accentHex || profile.color;
+    const rig = createHollowLightBeingRig(id, colorHex, style, index % 2 === 0);
+    addSelectionCollider(rig.root, id, 0.52, 2.8);
+    const plumbob = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.15, 0),
+      new THREE.MeshStandardMaterial({
+        color: '#34d399',
+        emissive: '#10b981',
+        emissiveIntensity: 1.85,
+        roughness: 0.15,
+      })
+    );
+    plumbob.scale.set(0.75, 1.45, 0.75);
+    plumbob.position.set(0, 2.55, 0);
+    rig.root.add(plumbob);
+
+    const doorPortalRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.72, 22),
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    doorPortalRing.visible = false;
+    this.root.add(doorPortalRing);
+    this.root.add(rig.root);
+
+    const homeDest = this.homeDestinations[index % this.homeDestinations.length];
+    const node = this.streetGraph.nodes[nodeId];
+    rig.root.position.set(node.pos.x, 2.2, node.pos.z);
+    rig.root.scale.setScalar(0.08);
+    rig.root.rotation.y = node.portalFacingY ?? 0;
+
+    const citizen: RoamingCitizen = {
+      id,
+      name: arrival.name,
+      archetype: `Stargate Visitor · ${profile.archetype}`,
+      style,
+      simsRole: profile.simsRole,
+      needs: { energy: 92, nourishment: 92, purpose: 82, community: 80 },
+      badgeCode: `DLB-XW-${String(index + 1).padStart(3, '0')}`,
+      colorHex,
+      root: rig.root,
+      headPivot: rig.headPivot,
+      leftLeg: rig.leftLeg,
+      rightLeg: rig.rightLeg,
+      leftArm: rig.leftArm,
+      rightArm: rig.rightArm,
+      cargoMesh: rig.cargoMesh,
+      workRing: rig.workRing,
+      nightAppearance: rig.nightAppearance,
+      plumbob,
+      doorPortalRing,
+      homeDest,
+      activeDest: null,
+      doorTransitT: 0,
+      indoorStayDuration: 8,
+      tasksSinceHome: 0,
+      currentNode: nodeId,
+      targetNode: this.pickNextNode(nodeId, -1),
+      edgeProgress: 0,
+      speed: 1.2 + (index % 3) * 0.14,
+      state: 'portal_arriving',
+      taskType: 'repair',
+      taskTargetNode: nodeId,
+      taskTargetLabel: `Arriving from ${arrival.sourceWorldName} through a Stargate`,
+      assignedSiteId: null,
+      boardingPillId: null,
+      taskTimer: 0,
+      briefingTimer: 0,
+      completedTasks: 0,
+      idVerifiedBy: null,
+      idPauseTimer: 0,
+      assistedByMedic: false,
+      walkPhase: index * 1.1,
+      sidewalkSide: index % 2 === 0 ? 1 : -1,
+      sepOffsetX: 0,
+      sepOffsetZ: 0,
+      lastCheckX: node.pos.x,
+      lastCheckZ: node.pos.z,
+      stuckTimer: 0,
+      portalCooldown: 35,
+      portalRouteTargetNode: null,
+      targetPortalWorld: arrival.sourceWorldName,
+      targetPortalWorldId: arrival.sourceWorldId,
+      portalTimer: 0,
+      portalEntryY: 0,
+    };
+    this.citizens.push(citizen);
+  }
+
   private pickNearestNodeTo(pos: THREE.Vector3): number {
     let bestId = 0;
     let bestDist = Infinity;
@@ -3841,7 +4411,7 @@ export class AutonomousEcosystemEngine {
             ? 'Operating Road Paver at'
             : type === 'demolish'
               ? 'Fast Demolition Clearing at'
-              : 'Phased 6-Min Construction at';
+              : 'Phased 90s Construction at';
         return {
           type,
           nodeId: preferredSite.roadNodeId,
@@ -3963,7 +4533,14 @@ export class AutonomousEcosystemEngine {
     timeOfDay = 0.25
   ) {
     const dt = Math.min(delta, 0.08);
+    this.persistenceTimer -= dt;
+    if (this.persistenceTimer <= 0) {
+      this.persistCivilizationRegistry();
+      this.persistenceTimer = 5;
+    }
     if (this.streetGraph.nodes.length < 2) return;
+
+    this.processStargateArrivals(dt);
 
     // 0. Advance Zero-LLM Living Sims Construction, Fast Demolition & Road Grader Simulation
     this.sims.update(dt, elapsed);
@@ -3990,11 +4567,13 @@ export class AutonomousEcosystemEngine {
     // 3. Update Living Sims Citizens (Daily Needs, Rest, Park/School, Construction/Demo/Road Work & Pill Boarding!)
     for (const cit of this.citizens) {
       this.updateCitizen(cit, dt, elapsed);
+      updateActorNightAppearance(cit.nightAppearance, 1 - dayFactor, elapsed + cit.walkPhase);
     }
 
     // 4. Update Bipedal Walking Security & Health Bots (Walk on foot, slower pace, face-to-face checks, ZERO lasers!)
     for (const bot of this.bots) {
       this.updateBot(bot, dt, elapsed);
+      updateActorNightAppearance(bot.nightAppearance, 1 - dayFactor, elapsed + bot.walkPhase);
     }
 
     // 5. Update Synchronized N-S & E-W Traffic Signal Lights (Real Red / Yellow / Green Cycling!)
@@ -4005,12 +4584,14 @@ export class AutonomousEcosystemEngine {
       cycle < 8.2 ? 'red' : cycle < 14.4 ? 'green' : 'yellow';
 
     const sig = this.streetGraph.signals;
-    sig.nsRed.emissiveIntensity = nsPhase === 'red' ? 3.1 : 0.08;
-    sig.nsYellow.emissiveIntensity = nsPhase === 'yellow' ? 3.0 : 0.08;
-    sig.nsGreen.emissiveIntensity = nsPhase === 'green' ? 3.0 : 0.08;
-    sig.ewRed.emissiveIntensity = ewPhase === 'red' ? 3.1 : 0.08;
-    sig.ewYellow.emissiveIntensity = ewPhase === 'yellow' ? 3.0 : 0.08;
-    sig.ewGreen.emissiveIntensity = ewPhase === 'green' ? 3.0 : 0.08;
+    const nightBrightness = 1 + (1 - dayFactor) * 0.45;
+    const inactiveBrightness = 0.08 + (1 - dayFactor) * 0.08;
+    sig.nsRed.emissiveIntensity = nsPhase === 'red' ? 3.1 * nightBrightness : inactiveBrightness;
+    sig.nsYellow.emissiveIntensity = nsPhase === 'yellow' ? 3.0 * nightBrightness : inactiveBrightness;
+    sig.nsGreen.emissiveIntensity = nsPhase === 'green' ? 3.0 * nightBrightness : inactiveBrightness;
+    sig.ewRed.emissiveIntensity = ewPhase === 'red' ? 3.1 * nightBrightness : inactiveBrightness;
+    sig.ewYellow.emissiveIntensity = ewPhase === 'yellow' ? 3.0 * nightBrightness : inactiveBrightness;
+    sig.ewGreen.emissiveIntensity = ewPhase === 'green' ? 3.0 * nightBrightness : inactiveBrightness;
 
     // 6. Update Time-of-Day Dynamic Traffic (Real Social Media Logos & Files on ALL roads — Anti-Collision Enabled!)
     const isEveningRush = timeOfDay >= 0.38 && timeOfDay <= 0.64;
@@ -4260,13 +4841,20 @@ export class AutonomousEcosystemEngine {
         c.state !== 'entering_building' &&
         c.state !== 'inside_building' &&
         c.state !== 'inside_home' &&
-        c.state !== 'exiting_building'
+        c.state !== 'exiting_building' &&
+        c.state !== 'portal_entering' &&
+        c.state !== 'portal_arriving'
       ) {
         walkers.push({ pos: c.root.position, radius: 0.56, actor: c });
       }
     }
     for (const b of this.bots) {
-      if (b.root.visible && b.state !== 'portal_transit') {
+      if (
+        b.root.visible &&
+        b.state !== 'portal_transit' &&
+        b.state !== 'portal_entering' &&
+        b.state !== 'portal_arriving'
+      ) {
         walkers.push({ pos: b.root.position, radius: 0.6, actor: b });
       }
     }
@@ -4358,7 +4946,7 @@ export class AutonomousEcosystemEngine {
       lee.root.rotation.y += dt * 2.2 * (1 - frac * 0.6);
 
       lee.warpBeam.visible = true;
-      lee.warpBeamMat.opacity = Math.sin(frac * Math.PI) * 0.45;
+      lee.warpBeamMat.opacity = Math.sin(frac * Math.PI) * (this.isHubWorld ? 0.14 : 0.45);
       lee.centerBeaconMat.opacity = 0.65;
       lee.centerBeaconRing.scale.setScalar(1.0 + Math.sin(elapsed * 6) * 0.15);
       lee.currentFocusLabel = 'Warping in from cross-world tour — stabilizing above center';
@@ -4418,9 +5006,12 @@ export class AutonomousEcosystemEngine {
 
       lee.rayGroup.visible = true;
       const pulse = 0.55 + Math.sin(elapsed * 7.5) * 0.22;
-      lee.rayMat.opacity = Math.min(0.82, pulse * Math.min(1, lee.broadcastTimer * 1.6));
+      lee.rayMat.opacity = Math.min(
+        this.isHubWorld ? 0.14 : 0.82,
+        pulse * Math.min(1, lee.broadcastTimer * 1.6)
+      );
       lee.rayRingMat.opacity = Math.min(
-        0.92,
+        this.isHubWorld ? 0.2 : 0.92,
         (0.62 + Math.sin(elapsed * 6.0) * 0.25) * Math.min(1, lee.broadcastTimer * 1.6)
       );
       lee.centerBeaconMat.opacity = 0.85;
@@ -4456,13 +5047,20 @@ export class AutonomousEcosystemEngine {
           c.root.visible &&
           c.state !== 'aboard_pill' &&
           c.state !== 'inside_home' &&
-          c.state !== 'inside_building'
+          c.state !== 'inside_building' &&
+          c.state !== 'portal_entering' &&
+          c.state !== 'portal_arriving'
         ) {
           emitRayTo(c.root.position);
         }
       }
       for (const b of this.bots) {
-        if (b.root.visible && b.state !== 'portal_transit') {
+        if (
+          b.root.visible &&
+          b.state !== 'portal_transit' &&
+          b.state !== 'portal_entering' &&
+          b.state !== 'portal_arriving'
+        ) {
           emitRayTo(b.root.position);
         }
       }
@@ -4534,7 +5132,7 @@ export class AutonomousEcosystemEngine {
       lee.rightArm.rotation.z = THREE.MathUtils.lerp(lee.rightArm.rotation.z, -1.35, Math.min(1, dt * 5));
 
       lee.warpBeam.visible = true;
-      lee.warpBeamMat.opacity = Math.sin(frac * Math.PI) * 0.52;
+      lee.warpBeamMat.opacity = Math.sin(frac * Math.PI) * (this.isHubWorld ? 0.16 : 0.52);
       lee.centerBeaconMat.opacity = 0.65 * (1 - frac);
       lee.currentFocusLabel = `Ascending to travel across all ${lee.tourStops.length} LeeWay worlds & Motherboard`;
 
@@ -4632,6 +5230,61 @@ export class AutonomousEcosystemEngine {
     cit.plumbob.rotation.y = elapsed * 1.8;
     cit.plumbob.position.y = 2.55 + Math.sin(elapsed * 2.8 + cit.walkPhase) * 0.08;
     const pMat = cit.plumbob.material as THREE.MeshStandardMaterial;
+    cit.portalCooldown = Math.max(0, cit.portalCooldown - dt);
+
+    if (cit.state === 'portal_entering') {
+      const gate = this.streetGraph.nodes[cit.currentNode];
+      cit.portalTimer += dt;
+      const t = THREE.MathUtils.clamp(cit.portalTimer / STARGATE_ENTRY_DURATION, 0, 1);
+      cit.root.visible = true;
+      cit.root.position.set(
+        gate.pos.x,
+        cit.portalEntryY + Math.sin(t * Math.PI * 0.5) * 1.4,
+        gate.pos.z
+      );
+      cit.root.scale.setScalar(1 - t * 0.94);
+      cit.walkPhase += dt * 4.2;
+      cit.leftLeg.rotation.x = Math.sin(cit.walkPhase) * 0.2 * (1 - t);
+      cit.rightLeg.rotation.x = -cit.leftLeg.rotation.x;
+      if (t >= 1 && cit.targetPortalWorldId) {
+        cit.root.visible = false;
+        cit.root.scale.setScalar(1);
+        cit.state = 'portal_transit';
+        cit.portalCooldown = 45;
+        enqueueStargateArrival(cit.targetPortalWorldId, {
+          id: `stargate-${cit.id}-${Date.now()}`,
+          sourceWorldId: this.worldId,
+          sourceWorldName: worldDisplayName(this.worldId),
+          destinationWorldName: cit.targetPortalWorld ?? 'Connected World',
+          actorKind: 'citizen',
+          name: cit.name,
+          accentHex: cit.colorHex,
+          createdAt: Date.now(),
+        });
+      }
+      return;
+    }
+
+    if (cit.state === 'portal_transit') {
+      cit.root.visible = false;
+      return;
+    }
+
+    if (cit.state === 'portal_arriving') {
+      const gate = this.streetGraph.nodes[cit.currentNode];
+      cit.portalTimer += dt;
+      const t = THREE.MathUtils.clamp(cit.portalTimer / STARGATE_ARRIVAL_DURATION, 0, 1);
+      cit.root.visible = true;
+      cit.root.position.set(gate.pos.x, (1 - t) * 2.2, gate.pos.z);
+      cit.root.scale.setScalar(0.08 + t * 0.92);
+      if (t >= 1) {
+        cit.root.scale.setScalar(1);
+        cit.root.position.copy(gate.pos);
+        cit.state = 'traveling_to_task';
+        this.assignCitizenNextRoutine(cit, cit.completedTasks + cit.id.length);
+      }
+      return;
+    }
 
     const isWorking = cit.state === 'working_task' || cit.state === 'inside_building';
     const isResting = cit.state === 'resting_home' || cit.state === 'inside_home';
@@ -4687,7 +5340,7 @@ export class AutonomousEcosystemEngine {
 
       if (cit.activeDest) {
         cit.doorPortalRing.visible = true;
-        cit.doorPortalRing.position.set(cit.activeDest.doorPos.x, 0.14, cit.activeDest.doorPos.z);
+        cit.doorPortalRing.position.set(cit.activeDest.doorPos.x, 1.05, cit.activeDest.doorPos.z);
         const portalMat = cit.doorPortalRing.material as THREE.MeshBasicMaterial;
         portalMat.color.set(cit.state === 'inside_home' ? '#38bdf8' : '#34d399');
         portalMat.opacity = 0.42 + Math.sin(elapsed * 4.5 + cit.walkPhase) * 0.22;
@@ -4733,7 +5386,7 @@ export class AutonomousEcosystemEngine {
       cit.walkPhase += dt * 3.9;
 
       cit.doorPortalRing.visible = true;
-      cit.doorPortalRing.position.set(dest.doorPos.x, 0.14, dest.doorPos.z);
+      cit.doorPortalRing.position.set(dest.doorPos.x, 1.05, dest.doorPos.z);
       (cit.doorPortalRing.material as THREE.MeshBasicMaterial).color.set(
         dest.isHome ? '#38bdf8' : '#fde047'
       );
@@ -4782,7 +5435,7 @@ export class AutonomousEcosystemEngine {
       cit.walkPhase += dt * 3.9;
 
       cit.doorPortalRing.visible = true;
-      cit.doorPortalRing.position.set(dest.doorPos.x, 0.14, dest.doorPos.z);
+      cit.doorPortalRing.position.set(dest.doorPos.x, 1.05, dest.doorPos.z);
 
       if (cit.doorTransitT < 0.38) {
         const subT = cit.doorTransitT / 0.38;
@@ -4879,7 +5532,11 @@ export class AutonomousEcosystemEngine {
     }
 
     // WALKING ALONG CLEAN CONNECTED SIDEWALKS TO TARGET BUILDING OR SELECTED HOME!
-    if (cit.state === 'traveling_to_task' || cit.state === 'traveling_home') {
+    if (
+      cit.state === 'traveling_to_task' ||
+      cit.state === 'traveling_home' ||
+      cit.state === 'traveling_to_portal'
+    ) {
       cit.workRing.visible = false;
       cit.cargoMesh.visible =
         cit.state === 'traveling_to_task' &&
@@ -4887,7 +5544,10 @@ export class AutonomousEcosystemEngine {
 
       // Guarantee targetNode is always a distinct valid street node
       if (cit.targetNode === cit.currentNode || !this.streetGraph.nodes[cit.targetNode]) {
-        cit.targetNode = this.pickStepToward(cit.currentNode, cit.taskTargetNode);
+        const target = cit.state === 'traveling_to_portal'
+          ? cit.portalRouteTargetNode ?? cit.taskTargetNode
+          : cit.taskTargetNode;
+        cit.targetNode = this.pickStepToward(cit.currentNode, target);
         if (cit.targetNode === cit.currentNode) {
           cit.targetNode = this.pickNextNode(cit.currentNode, -1);
         }
@@ -4903,6 +5563,15 @@ export class AutonomousEcosystemEngine {
       if (cit.edgeProgress >= 1) {
         cit.currentNode = cit.targetNode;
         cit.edgeProgress = 0;
+        const currentNode = this.streetGraph.nodes[cit.currentNode];
+        if (
+          currentNode.isPortal &&
+          cit.portalCooldown <= 0 &&
+          (cit.portalRouteTargetNode === cit.currentNode || Math.random() < 0.35)
+        ) {
+          this.beginCitizenStargateEntry(cit, currentNode);
+          return;
+        }
         if (cit.currentNode === cit.taskTargetNode) {
           // Arrived at street node outside target Building or Selected Home!
           if (cit.state === 'traveling_home') {
@@ -4930,7 +5599,28 @@ export class AutonomousEcosystemEngine {
           }
           return;
         }
-        cit.targetNode = this.pickStepToward(cit.currentNode, cit.taskTargetNode);
+        if (
+          cit.portalRouteTargetNode === null &&
+          cit.portalCooldown <= 0 &&
+          this.streetGraph.portalNodeIds.length > 0 &&
+          Math.random() < 0.08
+        ) {
+          const gateId =
+            this.streetGraph.portalNodeIds[
+              Math.floor(Math.random() * this.streetGraph.portalNodeIds.length)
+            ];
+          cit.portalRouteTargetNode = gateId;
+          cit.taskTargetNode = gateId;
+          cit.taskTargetLabel = `Walking to ${this.streetGraph.nodes[gateId].portalWorldName} Stargate`;
+          cit.activeDest = null;
+          cit.assignedSiteId = null;
+          cit.state = 'traveling_to_portal';
+        }
+        const routeTarget =
+          cit.state === 'traveling_to_portal'
+            ? cit.portalRouteTargetNode ?? cit.taskTargetNode
+            : cit.taskTargetNode;
+        cit.targetNode = this.pickStepToward(cit.currentNode, routeTarget);
       }
 
       const pCur = this.streetGraph.nodes[cit.currentNode].pos;
@@ -4944,7 +5634,9 @@ export class AutonomousEcosystemEngine {
           ? `${cit.currentNode}-${cit.targetNode}`
           : `${cit.targetNode}-${cit.currentNode}`;
       const rw = this.streetGraph.edgeWidthMap.get(eKey) ?? 1.9;
-      const swOff = cit.sidewalkSide * (rw * 0.5 + 0.24);
+      const swOff = this.streetGraph.pedestrianOnlyEdgeKeys.has(eKey)
+        ? 0
+        : cit.sidewalkSide * (rw * 0.5 + 0.24);
 
       cit.root.position.lerpVectors(pCur, pNxt, cit.edgeProgress);
       cit.root.position.x += rightX * swOff;
@@ -5013,28 +5705,59 @@ export class AutonomousEcosystemEngine {
   private updateBot(bot: PatrolBot, dt: number, elapsed: number) {
     bot.portalCooldown = Math.max(0, bot.portalCooldown - dt);
 
+    if (bot.state === 'portal_entering') {
+      const gate = this.streetGraph.nodes[bot.currentNode];
+      bot.portalTimer += dt;
+      const t = THREE.MathUtils.clamp(bot.portalTimer / STARGATE_ENTRY_DURATION, 0, 1);
+      bot.root.visible = true;
+      bot.root.position.set(
+        gate.pos.x,
+        bot.portalEntryY + Math.sin(t * Math.PI * 0.5) * 1.4,
+        gate.pos.z
+      );
+      bot.root.scale.setScalar(1 - t * 0.94);
+      bot.walkPhase += dt * 4.2;
+      bot.leftLeg.rotation.x = Math.sin(bot.walkPhase) * 0.2 * (1 - t);
+      bot.rightLeg.rotation.x = -bot.leftLeg.rotation.x;
+      if (t >= 1 && bot.targetPortalWorldId) {
+        bot.root.visible = false;
+        bot.root.scale.setScalar(1);
+        bot.state = 'portal_transit';
+        bot.portalCooldown = 45;
+        enqueueStargateArrival(bot.targetPortalWorldId, {
+          id: `stargate-${bot.id}-${Date.now()}`,
+          sourceWorldId: this.worldId,
+          sourceWorldName: worldDisplayName(this.worldId),
+          destinationWorldName: bot.targetPortalWorld ?? 'Connected World',
+          actorKind: bot.kind,
+          name: bot.name,
+          accentHex: bot.accentHex,
+          createdAt: Date.now(),
+        });
+      }
+      return;
+    }
+
     if (bot.state === 'portal_transit') {
-      bot.stateTimer -= dt;
       bot.root.visible = false;
-      if (bot.stateTimer <= 0) {
-        bot.root.visible = true;
-        if (this.streetGraph.portalNodeIds.length > 0) {
-          const exitId =
-            this.streetGraph.portalNodeIds[
-              Math.floor(Math.random() * this.streetGraph.portalNodeIds.length)
-            ];
-          bot.currentNode = exitId;
-          bot.targetNode = this.pickNextNode(exitId, -1);
-          bot.edgeProgress = 0;
-          bot.root.position.copy(this.streetGraph.nodes[exitId].pos);
-          bot.lastCheckX = bot.root.position.x;
-          bot.lastCheckZ = bot.root.position.z;
-          bot.stuckTimer = 0;
-        }
+      return;
+    }
+
+    if (bot.state === 'portal_arriving') {
+      const gate = this.streetGraph.nodes[bot.currentNode];
+      bot.portalTimer += dt;
+      const t = THREE.MathUtils.clamp(bot.portalTimer / STARGATE_ARRIVAL_DURATION, 0, 1);
+      bot.root.visible = true;
+      bot.root.position.set(gate.pos.x, (1 - t) * 2.2, gate.pos.z);
+      bot.root.scale.setScalar(0.08 + t * 0.92);
+      if (t >= 1) {
+        bot.root.scale.setScalar(1);
+        bot.root.position.copy(gate.pos);
         bot.state = 'patrolling';
-        bot.portalCooldown = 24 + Math.random() * 14;
-        bot.lastReport = `Returned from ${bot.targetPortalWorld || 'connected world'} patrol`;
+        bot.portalCooldown = 35;
         bot.targetPortalWorld = null;
+        bot.targetPortalWorldId = null;
+        bot.lastReport = 'Resumed patrol after Stargate arrival';
       }
       return;
     }
@@ -5175,7 +5898,10 @@ export class AutonomousEcosystemEngine {
 
     // Patrolling on foot cleanly along district SIDEWALKS (never stuck in road centerlines!)
     if (bot.targetNode === bot.currentNode || !this.streetGraph.nodes[bot.targetNode]) {
-      bot.targetNode = this.pickNextNode(bot.currentNode, -1);
+      bot.targetNode =
+        bot.portalRouteTargetNode !== null
+          ? this.pickStepToward(bot.currentNode, bot.portalRouteTargetNode)
+          : this.pickNextNode(bot.currentNode, -1);
       bot.edgeProgress = 0;
     }
 
@@ -5194,11 +5920,12 @@ export class AutonomousEcosystemEngine {
 
       // Occasionally walk into a connected World Portal!
       const curNode = this.streetGraph.nodes[bot.currentNode];
-      if (curNode.isPortal && bot.portalCooldown <= 0 && Math.random() < 0.35) {
-        bot.state = 'portal_transit';
-        bot.stateTimer = 5.5 + Math.random() * 4.0;
-        bot.targetPortalWorld = curNode.portalWorldName || 'Adjacent World';
-        bot.lastReport = `Entered ${bot.targetPortalWorld} for cross-world rounds`;
+      if (
+        curNode.isPortal &&
+        bot.portalCooldown <= 0 &&
+        (bot.portalRouteTargetNode === bot.currentNode || Math.random() < 0.35)
+      ) {
+        this.beginBotStargateEntry(bot, curNode);
         return;
       }
 
@@ -5208,7 +5935,21 @@ export class AutonomousEcosystemEngine {
         return this.pickNextNode(bot.currentNode, prev);
       };
 
-      if (bot.kind === 'medic_bot') {
+      if (
+        bot.portalRouteTargetNode === null &&
+        bot.portalCooldown <= 0 &&
+        this.streetGraph.portalNodeIds.length > 0 &&
+        Math.random() < 0.08
+      ) {
+        bot.portalRouteTargetNode =
+          this.streetGraph.portalNodeIds[
+            Math.floor(Math.random() * this.streetGraph.portalNodeIds.length)
+          ];
+      }
+
+      if (bot.portalRouteTargetNode !== null) {
+        bot.targetNode = this.pickStepToward(bot.currentNode, bot.portalRouteTargetNode);
+      } else if (bot.kind === 'medic_bot') {
         const workingCit = this.citizens.find(
           (c) =>
             c.root.visible &&
@@ -5238,7 +5979,9 @@ export class AutonomousEcosystemEngine {
         ? `${bot.currentNode}-${bot.targetNode}`
         : `${bot.targetNode}-${bot.currentNode}`;
     const rw = this.streetGraph.edgeWidthMap.get(eKey) ?? 1.9;
-    const swOff = bot.sidewalkSide * (rw * 0.5 + 0.28);
+    const swOff = this.streetGraph.pedestrianOnlyEdgeKeys.has(eKey)
+      ? 0
+      : bot.sidewalkSide * (rw * 0.5 + 0.28);
 
     bot.root.position.lerpVectors(pCur, pNxt, bot.edgeProgress);
     bot.root.position.x += rightX * swOff;
@@ -5677,6 +6420,12 @@ export class AutonomousEcosystemEngine {
         kind: 'agent_lee',
         name: 'Agent Lee',
         role: 'One True Sovereign Hybrid Guide (Tours All Worlds & Motherboard)',
+        entityClassification: 'Agent Lee',
+        homeWorld: 'LeeWay Sovereign Ecosystem',
+        department: 'Sovereign Guidance',
+        authorizedSkills: ['World navigation', 'Citizen guidance', 'Ecosystem orientation'],
+        communicationAvailability: 'SCRIPTED_ONLY',
+        persistentId: actorId,
         badgeCode: 'CORE-001',
         accentColor: '#f5c352',
         statusLabel: modeLabel,
@@ -5695,8 +6444,18 @@ export class AutonomousEcosystemEngine {
     const cit = this.citizens.find((c) => c.id === actorId);
     if (cit) {
       const remSec = Math.max(0, Math.ceil(cit.taskTimer));
+      const citizenIndex = this.citizens.findIndex((c) => c.id === actorId);
+      const civilization = getWorldCivilizationProfile(this.worldId, citizenIndex);
       const stateText =
-        cit.state === 'traveling_home'
+        cit.state === 'portal_entering'
+          ? `Entering Stargate to ${cit.targetPortalWorld}`
+          : cit.state === 'portal_transit'
+            ? `In transit to ${cit.targetPortalWorld}`
+            : cit.state === 'portal_arriving'
+              ? `Arriving from ${cit.targetPortalWorld}`
+              : cit.state === 'traveling_to_portal'
+                ? `Walking to ${cit.targetPortalWorld || 'Stargate'}`
+                : cit.state === 'traveling_home'
           ? `Walking Home to ${cit.homeDest.name}`
           : cit.state === 'entering_building'
             ? `Entering ${cit.activeDest?.name || cit.homeDest.name}`
@@ -5717,7 +6476,13 @@ export class AutonomousEcosystemEngine {
         actorId,
         kind: 'citizen',
         name: cit.name,
-        role: `${cit.simsRole} · ${cit.archetype}`,
+        role: `${civilization.roleModifier} · ${cit.simsRole} · ${cit.archetype}`,
+        entityClassification: 'Synthetic Light-Being Citizen',
+        homeWorld: civilization.homeWorld,
+        department: civilization.department,
+        authorizedSkills: civilization.authorizedSkills,
+        communicationAvailability: 'SCRIPTED_ONLY',
+        persistentId: cit.id,
         badgeCode: cit.badgeCode,
         accentColor: cit.colorHex,
         statusLabel: cit.idPauseTimer > 0 ? 'ID Check in Progress' : stateText,
@@ -5741,11 +6506,27 @@ export class AutonomousEcosystemEngine {
     const bot = this.bots.find((b) => b.id === actorId);
     if (bot) {
       const isSec = bot.kind === 'security_bot';
+      const isAndroid = bot.entityClassification === 'android_llm';
+      const civilization = getWorldCivilizationProfile(this.worldId, this.bots.findIndex((b) => b.id === actorId));
       return {
         actorId,
-        kind: bot.kind,
+        kind: isAndroid ? 'android_llm' : bot.kind,
         name: bot.name,
-        role: isSec ? 'Bipedal Security Patrol Android' : 'Bipedal Health & Repair Android',
+        role: isAndroid
+          ? `${bot.androidProfile?.modelFamily || 'Mechanical Compute Android'} · ${civilization.department}`
+          : isSec
+            ? 'Bipedal Security Patrol Android'
+            : 'Bipedal Health & Repair Android',
+        entityClassification: isAndroid ? 'Android LLM' : 'Specialized Robotics',
+        homeWorld: civilization.homeWorld,
+        department: civilization.department,
+        authorizedSkills: isAndroid
+          ? ['Mechanical model identity', 'Scripted capability description', 'World navigation']
+          : isSec
+            ? ['Street patrol', 'Citizen ID verification', 'Agent Lee reporting']
+            : ['Street patrol', 'Citizen assistance', 'Repair routing'],
+        communicationAvailability: isAndroid ? 'MODEL_UNAVAILABLE' : 'SCRIPTED_ONLY',
+        persistentId: bot.id,
         badgeCode: bot.badgeCode,
         accentColor: bot.accentHex,
         statusLabel:
@@ -5757,12 +6538,18 @@ export class AutonomousEcosystemEngine {
               ? 'Reporting In Person to Agent Lee'
               : bot.state === 'walking_to_lee'
                 ? 'Walking to Agent Lee to Report'
-                : bot.state === 'portal_transit'
-                  ? `Inside ${bot.targetPortalWorld}`
+                : bot.state === 'portal_entering'
+                  ? `Entering ${bot.targetPortalWorld}`
+                  : bot.state === 'portal_transit'
+                    ? `In transit to ${bot.targetPortalWorld}`
+                    : bot.state === 'portal_arriving'
+                      ? `Arriving from ${bot.targetPortalWorld}`
                   : 'Walking Beat Patrol',
         currentAssignment: bot.lastReport,
         locationLabel:
-          bot.state === 'portal_transit'
+          bot.state === 'portal_entering' ||
+          bot.state === 'portal_transit' ||
+          bot.state === 'portal_arriving'
             ? bot.targetPortalWorld || 'Connected World'
             : 'Organic Civic Sidewalk',
         completedCount: bot.actionCount,
@@ -5825,6 +6612,81 @@ export class AutonomousEcosystemEngine {
     }
 
     return null;
+  }
+
+  public getActorSnapshot(): {
+    worldId: string;
+    actorId: string;
+    kind: AutonomousActorKind;
+    name: string;
+    visible: boolean;
+    position: [number, number, number];
+  }[] {
+    const actors: {
+      worldId: string;
+      actorId: string;
+      kind: AutonomousActorKind;
+      name: string;
+      visible: boolean;
+      position: [number, number, number];
+    }[] = [
+      {
+        worldId: this.worldId,
+        actorId: this.agentLee.id,
+        kind: 'agent_lee',
+        name: 'Agent Lee',
+        visible: this.agentLee.root.visible,
+        position: [this.agentLee.root.position.x, this.agentLee.root.position.y, this.agentLee.root.position.z],
+      },
+    ];
+    for (const citizen of this.citizens) {
+      actors.push({
+        worldId: this.worldId,
+        actorId: citizen.id,
+        kind: 'citizen',
+        name: citizen.name,
+        visible: citizen.root.visible,
+        position: [citizen.root.position.x, citizen.root.position.y, citizen.root.position.z],
+      });
+    }
+    for (const bot of this.bots) {
+      actors.push({
+        worldId: this.worldId,
+        actorId: bot.id,
+        kind: bot.entityClassification === 'android_llm' ? 'android_llm' : bot.kind,
+        name: bot.name,
+        visible: bot.root.visible,
+        position: [bot.root.position.x, bot.root.position.y, bot.root.position.z],
+      });
+    }
+    return actors;
+  }
+
+  private persistCivilizationRegistry(): void {
+    if (typeof localStorage === 'undefined') return;
+    const key = 'leeway_civilization_entities_v1';
+    let worlds: Record<string, unknown> = {};
+    try {
+      const existing = localStorage.getItem(key);
+      if (existing) worlds = JSON.parse(existing) as Record<string, unknown>;
+    } catch {
+      worlds = {};
+    }
+    worlds[this.worldId] = {
+      worldId: this.worldId,
+      persistedAt: new Date().toISOString(),
+      actors: this.getActorSnapshot().map((actor) => ({
+        actorId: actor.actorId,
+        kind: actor.kind,
+        name: actor.name,
+        persistent: true,
+      })),
+    };
+    try {
+      localStorage.setItem(key, JSON.stringify(worlds));
+    } catch {
+      // Browser-local persistence is unavailable; authority fallback remains UNAVAILABLE.
+    }
   }
 
   public dispose() {
