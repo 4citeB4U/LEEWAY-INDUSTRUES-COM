@@ -63,3 +63,14 @@ The Cloudflare zone retained the imported website, mail, SPF, DMARC, and ACME re
 - Never remove mail records during a DNS migration unless the customer explicitly authorizes mail retirement.
 - Do not store registrar credentials or Cloudflare tokens in LeeWay documentation.
 - A pending Cloudflare zone is not production-active until public NS verification and Cloudflare activation both pass.
+
+## Live post-cutover validation (2026-12-14, America/Chicago)
+
+- `nslookup -type=NS leewayindustrues.com 1.1.1.1` returned `ganz.ns.cloudflare.com` and `may.ns.cloudflare.com`.
+- `https://leewayindustrues.com` returned HTTP 200.
+- `https://www.leewayindustrues.com` returned HTTP 200.
+- MX resolution returned `mailserver.businessidentity.llc` with priority 10.
+- SPF resolution returned `v=spf1 a mx include:spf.postal.businessidentity.llc ~all`.
+- DMARC resolution returned `v=DMARC1; p=quarantine` with the configured reporting addresses.
+- Cloudflare overview displayed **Your domain is now protected by Cloudflare**.
+
