@@ -30,6 +30,8 @@ jobs:
       - run: npm run lint
       - run: npx --no-install tsx --test tests/*.test.ts
       - run: npm run build
+        env:
+          VITE_LEEWAY_AGENT_LEE_PUBLIC_CHAT_URL: ${{ vars.LEEWAY_AGENT_LEE_PUBLIC_CHAT_URL }}
       - name: Verify official domain artifact
         run: |
           test -s dist/index.html

@@ -77,6 +77,7 @@ import { ImageTo3DModal } from './components/ImageTo3DModal';
 import { WorldCreateModal } from './components/WorldCreateModal';
 import { LeeWayMedallion } from './components/LeeWayMedallion';
 import { AgentLeeHologram } from './components/AgentLeeHologram';
+import { AgentLeeConversation } from './components/AgentLeeConversation';
 import { FloatingTabletWidget } from './components/FloatingTabletWidget';
 import { MicPermissionState, SettingsModal } from './components/SettingsModal';
 import { EntityIdCardModal } from './components/EntityIdCardModal';
@@ -2717,6 +2718,8 @@ export default function App() {
         onClose={() => setWorldModalState({ open: false, nested: false })}
         onCreate={handleCreateWorld}
       />
+
+      <AgentLeeConversation />
 
       {/* Floating Interactive LeeWay Agent Virtual Tablet (Live GitHub Pages Preview) */}
       <FloatingTabletWidget
