@@ -1,3 +1,13 @@
+// LEX
+// HEADER — WHO / WHAT / WHEN / WHERE / HOW / WHY
+// Who: Lex (Codex)
+// What: Connect the Agent Lee public conversation integration
+// When: 2026-12-17 10:00 CST check-in cycle
+// Where: src/App.tsx
+// How: Preserve existing source and add the scoped integration
+// Why: Keep the original carrier shared across website and tablet
+// Engineering Loop Maintained: INVESTIGATE → DIAGNOSE → PLAN → IMPLEMENT → TEST → VALIDATE → REPAIR → RETEST → VERIFY → EVIDENCE → CHECKPOINT → CONTINUE
+// LeeWay Standards Upheld: Zero overwrite, scoped access, honest evidence
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -77,6 +87,7 @@ import { ImageTo3DModal } from './components/ImageTo3DModal';
 import { WorldCreateModal } from './components/WorldCreateModal';
 import { LeeWayMedallion } from './components/LeeWayMedallion';
 import { AgentLeeHologram } from './components/AgentLeeHologram';
+import { AgentLeeConversation } from './components/AgentLeeConversation';
 import { FloatingTabletWidget } from './components/FloatingTabletWidget';
 import { MicPermissionState, SettingsModal } from './components/SettingsModal';
 import { EntityIdCardModal } from './components/EntityIdCardModal';
@@ -2717,6 +2728,8 @@ export default function App() {
         onClose={() => setWorldModalState({ open: false, nested: false })}
         onCreate={handleCreateWorld}
       />
+
+      <AgentLeeConversation />
 
       {/* Floating Interactive LeeWay Agent Virtual Tablet (Live GitHub Pages Preview) */}
       <FloatingTabletWidget

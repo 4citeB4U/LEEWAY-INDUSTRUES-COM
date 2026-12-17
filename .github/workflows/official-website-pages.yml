@@ -1,3 +1,13 @@
+# LEX
+# HEADER — WHO / WHAT / WHEN / WHERE / HOW / WHY
+# Who: Lex (Codex)
+# What: Connect the Agent Lee public conversation integration
+# When: 2026-12-17 10:00 CST check-in cycle
+# Where: .github/workflows/official-website-pages.yml
+# How: Preserve existing source and add the scoped integration
+# Why: Keep the original carrier shared across website and tablet
+# Engineering Loop Maintained: INVESTIGATE → DIAGNOSE → PLAN → IMPLEMENT → TEST → VALIDATE → REPAIR → RETEST → VERIFY → EVIDENCE → CHECKPOINT → CONTINUE
+# LeeWay Standards Upheld: Zero overwrite, scoped access, honest evidence
 # LEEWAY HEADER Γò¼├┤Γö£├ºΓö£Γòó DO NOT REMOVE
 # REGION: LEEWAY.ECOSYSTEM.DISTRIBUTION
 # TAG: LEEWAY.D061.OFFICIAL_DOMAIN.PAGES
@@ -30,6 +40,8 @@ jobs:
       - run: npm run lint
       - run: npx --no-install tsx --test tests/*.test.ts
       - run: npm run build
+        env:
+          VITE_LEEWAY_AGENT_LEE_PUBLIC_CHAT_URL: ${{ vars.LEEWAY_AGENT_LEE_PUBLIC_CHAT_URL }}
       - name: Verify official domain artifact
         run: |
           test -s dist/index.html
